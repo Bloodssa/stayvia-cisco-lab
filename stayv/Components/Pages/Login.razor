@@ -1,0 +1,72 @@
+﻿@page "/login"
+@layout AuthLayout
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Log in | Stayvia</PageTitle>
+
+<AuthCard Title="Welcome back" Subtitle="Sign in to manage your hotel stays">
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert">@message</div>
+    }
+
+    <EditForm Model="Input" FormName="login" method="post" OnValidSubmit="LoginUser" class="auth-form">
+        <DataAnnotationsValidator />
+
+        <FormField Id="login" Label="Email or username" Placeholder="name@email.com"
+                   AutoComplete="username" @bind-Value="Input.Login" />
+
+        <FormField Id="password" Label="Password" Type="password" Placeholder="********"
+                   AutoComplete="current-password" @bind-Value="Input.Password" />
+
+        <button type="submit" class="btn-primary">
+            <span>Log in</span>
+            <span aria-hidden="true">&rarr;</span>
+        </button>
+    </EditForm>
+
+    <div class="divider"></div>
+
+    <GoogleButton>Continue with Google</GoogleButton>
+
+    <p class="auth-foot">
+        Don't have an account yet? <a href="/register">Sign up</a>
+    </p>
+</AuthCard>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = new();
+
+    [SupplyParameterFromQuery(Name = "error")] private string? ExternalError { get; set; }
+
+    private string? message;
+
+    protected override void OnInitialized()
+    {
+        if (ExternalError == "google")
+            message = "Google sign-in failed. Please try again.";
+    }
+
+    private async Task LoginUser()
+    {
+        var user = await Auth.LoginAsync(Input.Login!, Input.Password!);
+
+        if (user is null)
+        {
+            Input.Password = "";
+            message = "Invalid email/username or password.";
+            return;
+        }
+
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            AuthService.CreatePrincipal(user));
+
+        Nav.NavigateTo("/");
+    }
+}

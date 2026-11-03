@@ -1,0 +1,27 @@
+﻿@using System.Linq.Expressions
+
+<div class="field @Class">
+    <label for="@Id">@Label</label>
+    <InputText id="@Id"
+               type="@Type"
+               class="input"
+               placeholder="@Placeholder"
+               autocomplete="@AutoComplete"
+               Value="@Value"
+               ValueChanged="@ValueChanged"
+               ValueExpression="@ValueExpression" />
+    <ValidationMessage For="@ValueExpression" class="field-error" />
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Type { get; set; } = "text";
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string? AutoComplete { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+}

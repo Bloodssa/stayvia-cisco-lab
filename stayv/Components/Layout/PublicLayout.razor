@@ -1,0 +1,31 @@
+﻿@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Authorization
+
+<header class="topbar">
+    <nav class="topbar-inner">
+        <a href="/" class="topbar-brand">
+            <svg viewBox="40 33 100 134" role="img" aria-label="Stayvia logo">
+                <path d="M45 163 V83 A45 45 0 0 1 135 83 V163 Z" fill="#171717" />
+                <path d="M70 159 C70 138 110 142 110 114" fill="none" stroke="#C8E61A" stroke-width="8" stroke-linecap="round" />
+                <circle cx="110" cy="92" r="9" fill="#C8E61A" />
+            </svg>
+            <span>Stayvia</span>
+        </a>
+
+        <div class="topbar-actions">
+            <AuthorizeView>
+                <Authorized>
+                    <form method="post" action="/auth/logout">
+                        <button type="submit" class="btn-outline">Log out</button>
+                    </form>
+                </Authorized>
+                <NotAuthorized>
+                    <a href="/login" class="btn-outline">Log in</a>
+                    <a href="/register" class="btn-lime">Register</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </nav>
+</header>
+
+<main>@Body</main>

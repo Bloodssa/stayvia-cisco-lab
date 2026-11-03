@@ -1,0 +1,79 @@
+﻿@page "/register"
+@layout AuthLayout
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Register | Stayvia</PageTitle>
+
+<AuthCard Title="Create your account" Subtitle="Book and manage your stays with Stayvia">
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert">@message</div>
+    }
+
+    <EditForm Model="Input" FormName="register" method="post" OnValidSubmit="RegisterUser" class="auth-form auth-grid">
+        <DataAnnotationsValidator />
+
+        <FormField Id="fullName" Label="Full name" AutoComplete="name" @bind-Value="Input.FullName" />
+        <FormField Id="username" Label="Username" AutoComplete="username" @bind-Value="Input.Username" />
+
+        <FormField Id="email" Label="Email" Placeholder="name@email.com" AutoComplete="email"
+                   Class="span-2" @bind-Value="Input.Email" />
+
+        <FormField Id="contactNumber" Label="Contact number" Type="tel" AutoComplete="tel"
+                   Class="span-2" @bind-Value="Input.ContactNumber" />
+
+        <FormField Id="address" Label="Address" AutoComplete="street-address"
+                   Class="span-2" @bind-Value="Input.Address" />
+
+        <FormField Id="password" Label="Password" Type="password" AutoComplete="new-password"
+                   @bind-Value="Input.Password" />
+
+        <FormField Id="confirmPassword" Label="Confirm password" Type="password" AutoComplete="new-password"
+                   @bind-Value="Input.ConfirmPassword" />
+
+        <div class="span-2">
+            <button type="submit" class="btn-primary">
+                <span>Create account</span>
+                <span aria-hidden="true">&rarr;</span>
+            </button>
+        </div>
+    </EditForm>
+
+    <div class="divider"></div>
+
+    <GoogleButton>Sign up with Google</GoogleButton>
+
+    <p class="auth-foot">
+        Already registered? <a href="/login">Log in</a>
+    </p>
+</AuthCard>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm] private RegisterInput Input { get; set; } = new();
+
+    private string? message;
+
+    private async Task RegisterUser()
+    {
+        var (user, error) = await Auth.RegisterAsync(Input);
+
+        if (user is null)
+        {
+            Input.Password = "";
+            Input.ConfirmPassword = "";
+            message = error;
+            return;
+        }
+
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            AuthService.CreatePrincipal(user));
+
+        Nav.NavigateTo("/");
+    }
+}
