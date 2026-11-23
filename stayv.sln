@@ -1,9 +1,11 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.14.36915.13 d17.14
+# Visual Studio Version 18
+VisualStudioVersion = 18.10.12210.168 stable
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "stayv", "stayv\stayv.csproj", "{349C841D-B9D3-47CE-90B3-42E0C28E0DA3}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Stayvia.Core", "Stayvia.Core\Stayvia.Core.csproj", "{ABB23CDE-E839-420C-BFB7-1F61874C767E}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -15,6 +17,10 @@ Global
 		{349C841D-B9D3-47CE-90B3-42E0C28E0DA3}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{349C841D-B9D3-47CE-90B3-42E0C28E0DA3}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{349C841D-B9D3-47CE-90B3-42E0C28E0DA3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{ABB23CDE-E839-420C-BFB7-1F61874C767E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{ABB23CDE-E839-420C-BFB7-1F61874C767E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{ABB23CDE-E839-420C-BFB7-1F61874C767E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{ABB23CDE-E839-420C-BFB7-1F61874C767E}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
