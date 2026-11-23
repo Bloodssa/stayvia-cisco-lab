@@ -7,7 +7,7 @@ namespace stayv.Repositories
     public class UserRepository
     {
         private const string Columns =
-            "user_id, full_name, username, email, google_id, [password], [role], contact_number, [address]";
+            "user_id, full_name, username, email, [password], [role], contact_number, [address]";
 
         private readonly DbConnectionFactory _db;
 
@@ -28,13 +28,6 @@ namespace stayv.Repositories
                 $"SELECT {Columns} FROM users WHERE email = @email", new { email });
         }
 
-        public async Task<User?> FindByGoogleIdAsync(string googleId)
-        {
-            using var conn = _db.Create();
-            return await conn.QuerySingleOrDefaultAsync<User>(
-                $"SELECT {Columns} FROM users WHERE google_id = @googleId", new { googleId });
-        }
-
         public async Task<bool> EmailExistsAsync(string email)
         {
             using var conn = _db.Create();
@@ -53,18 +46,10 @@ namespace stayv.Repositories
         {
             using var conn = _db.Create();
             const string sql = @"
-            INSERT INTO users (full_name, username, email, google_id, [password], [role], contact_number, [address])
+            INSERT INTO users (full_name, username, email, [password], [role], contact_number, [address])
             OUTPUT INSERTED.user_id
-            VALUES (@FullName, @Username, @Email, @GoogleId, @Password, @Role, @ContactNumber, @Address)";
+            VALUES (@FullName, @Username, @Email, @Password, @Role, @ContactNumber, @Address)";
             return await conn.ExecuteScalarAsync<long>(sql, user);
-        }
-
-        public async Task LinkGoogleAsync(long userId, string googleId)
-        {
-            using var conn = _db.Create();
-            await conn.ExecuteAsync(
-                "UPDATE users SET google_id = @googleId WHERE user_id = @userId",
-                new { googleId, userId });
         }
     }
 }

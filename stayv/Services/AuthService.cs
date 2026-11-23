@@ -54,46 +54,6 @@ namespace stayv.Services
             return user;
         }
 
-        public async Task<User> FindOrCreateGoogleUserAsync(string googleId, string email, string fullName)
-        {
-            email = email.Trim().ToLowerInvariant();
-
-            var user = await _users.FindByGoogleIdAsync(googleId);
-            if (user is not null) return user;
-
-            // Same email already registered with a password: link the Google account to it.
-            user = await _users.FindByEmailAsync(email);
-            if (user is not null)
-            {
-                await _users.LinkGoogleAsync(user.UserId, googleId);
-                user.GoogleId = googleId;
-                return user;
-            }
-
-            var baseName = new string(email.Split('@')[0]
-                .Where(c => char.IsLetterOrDigit(c) || c is '_' or '.').ToArray());
-            if (baseName.Length < 3) baseName = "guest";
-            if (baseName.Length > 40) baseName = baseName[..40];
-
-            var username = baseName;
-            while (await _users.UsernameExistsAsync(username))
-                username = baseName + Random.Shared.Next(1000, 9999);
-
-            user = new User
-            {
-                FullName = string.IsNullOrWhiteSpace(fullName) ? username : fullName.Trim(),
-                Username = username,
-                Email = email,
-                GoogleId = googleId,
-                // The column is NOT NULL, so Google accounts get an unusable random password.
-                Password = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString("N")),
-                Role = "Guest",
-                ContactNumber = "",
-                Address = "",
-            };
-            user.UserId = await _users.CreateAsync(user);
-            return user;
-        }
 
         public static ClaimsPrincipal CreatePrincipal(User user)
         {

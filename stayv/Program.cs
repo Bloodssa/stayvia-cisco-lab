@@ -44,30 +44,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 
-
-app.MapGet("/auth/google/complete", async (HttpContext ctx, AuthService authService) =>
-{
-    var result = await ctx.AuthenticateAsync("External");
-    if (!result.Succeeded || result.Principal is null)
-        return Results.Redirect("/login?error=google");
-
-    var googleId = result.Principal.FindFirstValue(ClaimTypes.NameIdentifier);
-    var email = result.Principal.FindFirstValue(ClaimTypes.Email);
-    var name = result.Principal.FindFirstValue(ClaimTypes.Name) ?? "";
-
-    if (googleId is null || email is null)
-        return Results.Redirect("/login?error=google");
-
-    var user = await authService.FindOrCreateGoogleUserAsync(googleId, email, name);
-
-    await ctx.SignOutAsync("External");
-    await ctx.SignInAsync(
-        CookieAuthenticationDefaults.AuthenticationScheme,
-        AuthService.CreatePrincipal(user));
-
-    return Results.Redirect("/");
-});
-
 app.MapPost("/auth/logout", async (HttpContext ctx) =>
 {
     await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
