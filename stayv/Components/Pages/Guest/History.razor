@@ -1,0 +1,183 @@
+@page "/my/history"
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Helpers
+@using db1.Services.Interfaces
+@inject IGuestPortalService PortalSvc
+@inject TimeProvider Clock
+
+<PageTitle>Transaction history · @HotelInfo.Name</PageTitle>
+
+<PageHeader Title="Transaction history" Subtitle="All stays, approved services, and payments on your account.">
+    <Actions>
+        <button type="button" class="btn-lime" onclick="window.print()">
+            <Icon Name="printer" Size="16" />
+            <span>Print</span>
+        </button>
+    </Actions>
+</PageHeader>
+
+<div class="no-print">
+    <ChipGroup Label="Quick date range">
+        <FilterChip Text="This year" Href="@ThisYearHref" Active="@IsThisYear" />
+        <FilterChip Text="Last 12 months" Href="@Last12MonthsHref" Active="@IsLast12Months" />
+        <FilterChip Text="All time" Href="/my/history" Active="@IsAllTime" />
+    </ChipGroup>
+
+    <FilterBar Action="/my/history" ResetHref="/my/history">
+        <div class="field">
+            <label for="gh-from">From date</label>
+            <input id="gh-from" name="from" type="date" class="input" value="@From" />
+        </div>
+        <div class="field">
+            <label for="gh-to">To date</label>
+            <input id="gh-to" name="to" type="date" class="input" value="@To" />
+        </div>
+    </FilterBar>
+</div>
+
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert" role="alert">@_loadError</div>
+}
+else if (_history is not null)
+{
+    <div class="history-summary-grid">
+        <div class="history-metric">
+            <span>Stays</span>
+            <strong>@_history.StaysCount</strong>
+        </div>
+        <div class="history-metric">
+            <span>Nights stayed</span>
+            <strong>@_history.NightsStayed</strong>
+        </div>
+        <div class="history-metric">
+            <span>Total spent</span>
+            <strong>@Format.Money(_history.TotalSpent)</strong>
+        </div>
+        <div class="history-metric">
+            <span>Total paid</span>
+            <strong>@Format.Money(_history.TotalPaid)</strong>
+        </div>
+    </div>
+
+    @if (_history.Stays.Count == 0)
+    {
+        <EmptyState IconName="calendar" Title="No transactions in this range" Text="Try selecting All time or clearing the date filter.">
+            <Action>
+                <a class="btn-outline" href="/my/history">Show all time</a>
+            </Action>
+        </EmptyState>
+    }
+    else
+    {
+        @foreach (var item in _history.Stays)
+        {
+            var s = item.Stay;
+            <article class="history-stay-card">
+                <div class="history-stay-head">
+                    <div>
+                        <h2 style="font-size: 18px;">
+                            @s.RoomTypeName · Room @s.RoomNumber
+                        </h2>
+                        <p class="subtext">
+                            @Format.DateWithDay(s.CheckInDate) – @Format.DateWithDay(s.CheckOutDate) · @s.Nights night(s) · Reservation #@s.ReservationId
+                        </p>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <StatusBadge Status="@s.Status" Audience="guest" />
+                        <a class="btn-outline btn-sm no-print" href="/my/bookings/@s.ReservationId">Details</a>
+                    </div>
+                </div>
+
+                <div class="history-stay-cols">
+                    <div class="history-sublist">
+                        <h3>Room charges</h3>
+                        <ul>
+                            <li>
+                                <span>@s.Nights night(s)</span>
+                                <strong>@Format.Money(s.RoomCharges)</strong>
+                            </li>
+                            <li>
+                                <span>Stay total</span>
+                                <strong>@Format.Money(s.GrandTotal)</strong>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="history-sublist">
+                        <h3>Services used</h3>
+                        @if (item.ApprovedServices.Count == 0)
+                        {
+                            <p class="subtext" style="font-size: 13px;">None</p>
+                        }
+                        else
+                        {
+                            <ul>
+                                @foreach (var a in item.ApprovedServices)
+                                {
+                                    <li>
+                                        <span>@a.ServiceName &times;@a.Quantity (@Format.Date(a.RequestedAt))</span>
+                                        <span>@Format.Money(a.Subtotal)</span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+
+                    <div class="history-sublist">
+                        <h3>Payments</h3>
+                        @if (item.Payments.Count == 0)
+                        {
+                            <p class="subtext" style="font-size: 13px;">None</p>
+                        }
+                        else
+                        {
+                            <ul>
+                                @foreach (var p in item.Payments)
+                                {
+                                    <li>
+                                        <span>@Format.Date(p.PaymentDate) · @StatusLabels.PaymentMethod(p.PaymentMethod)</span>
+                                        <span>@Format.Money(p.AmountPaid)</span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                </div>
+            </article>
+        }
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
+
+    private GuestTransactionHistoryDto? _history;
+    private string? _loadError;
+
+    private DateOnly Today => HotelTime.Today(Clock);
+    private DateOnly? FromDate => DateOnly.TryParse(From, out var f) ? f : null;
+    private DateOnly? ToDate => DateOnly.TryParse(To, out var t) ? t : null;
+
+    private DateOnly YearStart => new(Today.Year, 1, 1);
+    private string ThisYearHref => $"/my/history?from={Format.DateIso(YearStart)}&to={Format.DateIso(Today)}";
+    private string Last12MonthsHref => $"/my/history?from={Format.DateIso(Today.AddYears(-1))}&to={Format.DateIso(Today)}";
+
+    private bool IsThisYear => FromDate == YearStart && ToDate == Today;
+    private bool IsLast12Months => FromDate == Today.AddYears(-1) && ToDate == Today;
+    private bool IsAllTime => FromDate is null && ToDate is null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await PortalSvc.GetTransactionHistoryAsync(FromDate, ToDate);
+        if (!result.Success)
+        {
+            _loadError = result.Error;
+            return;
+        }
+        _history = result.Value;
+    }
+}
+

@@ -10,7 +10,12 @@ namespace db1.Repositories.Interfaces
         Task<IReadOnlyList<ReservationRowDto>> GetByUserAsync(long userId, string? status = null);
         Task<ReservationRowDto?> GetDetailsAsync(long id);
         Task<IReadOnlyList<ReservationRowDto>> GetArrivalsAsync(DateOnly from, DateOnly to);
+        Task<IReadOnlyList<ReservationRowDto>> GetArrivalsAsync(DateOnly date, bool includeCompleted);
         Task<IReadOnlyList<ReservationRowDto>> GetDeparturesAsync(DateOnly from, DateOnly to);
+        Task<IReadOnlyList<ReservationRowDto>> GetDeparturesAsync(DateOnly date, bool includeCompleted);
+        Task<IReadOnlyList<ReservationRowDto>> GetOverdueArrivalsAsync(DateOnly today);
+        Task<IReadOnlyList<ReservationRowDto>> GetOverdueDeparturesAsync(DateOnly today);
+        Task<int> CountPendingArrivalsAsync(DateOnly date);
         Task<IReadOnlyList<ReservationRowDto>> GetOccupiedOnDateAsync(DateOnly date);
         Task<IReadOnlyList<ReservationRowDto>> GetRecentAsync(int count);
         Task<IReadOnlyDictionary<string, int>> GetStatusCountsAsync();

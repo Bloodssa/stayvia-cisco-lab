@@ -1,0 +1,40 @@
+@using db1.Helpers
+@inject TimeProvider Clock
+
+<form method="get" action="@Action" class="search-bar">
+    @if (Type.HasValue)
+    {
+        <input type="hidden" name="type" value="@Type.Value" />
+    }
+    @if (!string.IsNullOrWhiteSpace(Sort))
+    {
+        <input type="hidden" name="sort" value="@Sort" />
+    }
+    <div class="search-bar-grid">
+        <div class="field">
+            <label for="f-checkin">Check-in</label>
+            <input id="f-checkin" name="checkIn" type="date" class="input" value="@CheckIn" min="@Format.DateIso(Today)" />
+        </div>
+        <div class="field">
+            <label for="f-checkout">Check-out</label>
+            <input id="f-checkout" name="checkOut" type="date" class="input" value="@CheckOut" min="@Format.DateIso(Today.AddDays(1))" />
+        </div>
+        <div class="field">
+            <label for="f-guests">Guests</label>
+            <input id="f-guests" name="guests" type="number" min="1" max="10" class="input" value="@Guests" />
+        </div>
+        <button type="submit" class="btn-lime" style="height: var(--control-height);">Search</button>
+    </div>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public string Action { get; set; } = "/rooms";
+    [Parameter] public string? CheckIn { get; set; }
+    [Parameter] public string? CheckOut { get; set; }
+    [Parameter] public int Guests { get; set; } = 2;
+    [Parameter] public long? Type { get; set; }
+    [Parameter] public string? Sort { get; set; }
+
+    private DateOnly Today => HotelTime.Today(Clock);
+}
+

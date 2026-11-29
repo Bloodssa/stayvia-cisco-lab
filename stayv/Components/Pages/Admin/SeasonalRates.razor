@@ -23,11 +23,13 @@
 
 <div class="rooms-toolbar" style="margin-bottom: 16px;">
     <ChipGroup Label="Filter by status">
-        <FilterChip Text="Current" Href="@StatusUrl("current")" Active="@(ActiveStatus == "current")" />
-        <FilterChip Text="All" Href="@StatusUrl("all")" Active="@(ActiveStatus == "all")" />
-        <FilterChip Text="Active" Href="@StatusUrl("active")" Active="@(ActiveStatus == "active")" />
-        <FilterChip Text="Upcoming" Href="@StatusUrl("upcoming")" Active="@(ActiveStatus == "upcoming")" />
-        <FilterChip Text="Expired" Href="@StatusUrl("expired")" Active="@(ActiveStatus == "expired")" />
+        <FilterChip Text="@($"Current ({CurrentCount})")" Href="@StatusUrl("current")" Active="@(ActiveStatus == "current")" />
+        <FilterChip Text="@($"Active ({ActiveCount})")" Href="@StatusUrl("active")" Active="@(ActiveStatus == "active")" />
+        <FilterChip Text="@($"Upcoming ({UpcomingCount})")" Href="@StatusUrl("upcoming")" Active="@(ActiveStatus == "upcoming")" />
+        <FilterChip Text="@($"Disabled ({DisabledCount})")" Href="@StatusUrl("disabled")" Active="@(ActiveStatus == "disabled")" />
+        <FilterChip Text="@($"Cancelled ({CancelledCount})")" Href="@StatusUrl("cancelled")" Active="@(ActiveStatus == "cancelled")" />
+        <FilterChip Text="@($"Ended ({EndedCount})")" Href="@StatusUrl("ended")" Active="@(ActiveStatus == "ended")" />
+        <FilterChip Text="@($"All ({_allItems.Count})")" Href="@StatusUrl("all")" Active="@(ActiveStatus == "all")" />
     </ChipGroup>
 
     <form method="get" action="/admin/seasonal-rates" class="sort-form">
@@ -83,9 +85,16 @@ else
                     var badgeLabel = isDiscount ? $"−{Math.Abs(pct)}%" : $"+{pct}%";
                     var badgeClass = isDiscount ? "rate-badge rate-badge-discount" : "rate-badge rate-badge-increase";
                     var adjustedWeekday = Math.Round(sr.BaseWeekDayRate * sr.RateMultiplier, 2, MidpointRounding.AwayFromZero);
+                    var isMuted = sr.Status is SeasonStatus.Disabled or SeasonStatus.Cancelled;
 
-                    <tr>
-                        <td><strong>@sr.Name</strong></td>
+                    <tr style="@(isMuted ? "opacity: 0.65;" : "")">
+                        <td>
+                            <strong>@sr.Name</strong>
+                            @if (!string.IsNullOrWhiteSpace(sr.StatusReason))
+                            {
+                                <span class="table-sub">@sr.StatusReason</span>
+                            }
+                        </td>
                         <td>@sr.RoomTypeName</td>
                         <td>
                             <span>@Format.Date(sr.StartDate) – @Format.Date(sr.EndDate)</span>
@@ -95,9 +104,31 @@ else
                         <td style="font-variant-numeric: tabular-nums;">@Format.Money(sr.BaseWeekDayRate) → <strong>@Format.Money(adjustedWeekday)</strong></td>
                         <td><StatusBadge Status="@sr.Status" /></td>
                         <td class="actions-col">
-                            <div style="display: inline-flex; align-items: center; gap: 6px;">
-                                <a class="btn-outline btn-sm" href="@ModalUrl("edit", sr.SeasonalRateId)">Edit</a>
-                                <a class="btn-ghost-danger btn-sm" href="@ModalUrl("delete", sr.SeasonalRateId)">Delete</a>
+                            <div style="display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                @if (sr.Status is SeasonStatus.Active or SeasonStatus.Upcoming)
+                                {
+                                    <a class="btn-outline btn-sm" href="@ModalUrl("edit", sr.SeasonalRateId)">Edit</a>
+                                    <a class="btn-outline btn-sm" href="@ModalUrl("disable", sr.SeasonalRateId)">Disable</a>
+                                    <a class="btn-ghost-danger btn-sm" href="@ModalUrl("cancel", sr.SeasonalRateId)">Cancel</a>
+                                    @if (sr.Status == SeasonStatus.Upcoming)
+                                    {
+                                        <a class="btn-ghost-danger btn-sm" href="@ModalUrl("delete", sr.SeasonalRateId)">Delete</a>
+                                    }
+                                }
+                                else if (sr.Status == SeasonStatus.Disabled)
+                                {
+                                    <a class="btn-outline btn-sm" href="@ModalUrl("edit", sr.SeasonalRateId)">Edit</a>
+                                    <a class="btn-lime btn-sm" href="@ModalUrl("enable", sr.SeasonalRateId)">Enable</a>
+                                    <a class="btn-ghost-danger btn-sm" href="@ModalUrl("cancel", sr.SeasonalRateId)">Cancel</a>
+                                    @if (sr.StartDate > Today)
+                                    {
+                                        <a class="btn-ghost-danger btn-sm" href="@ModalUrl("delete", sr.SeasonalRateId)">Delete</a>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="subtext">—</span>
+                                }
                             </div>
                         </td>
                     </tr>
@@ -312,6 +343,116 @@ else if (Modal == "delete" && Id.HasValue)
         </Footer>
     </Modal>
 }
+else if (Modal == "disable" && Id.HasValue)
+{
+    var target = _allItems.FirstOrDefault(x => x.SeasonalRateId == Id.Value);
+    <Modal Title="Disable seasonal rate" CloseHref="@ListUrl()" Size="sm">
+        <ChildContent>
+            @if (target is null)
+            {
+                <div class="alert" role="alert">Seasonal rate not found.</div>
+            }
+            else
+            {
+                <p>Disable <strong>'@target.Name'</strong> for <strong>@target.RoomTypeName</strong>? It will stop applying to new quotes and can be re-enabled later.</p>
+                <EditForm id="seasonal-rate-disable"
+                          Model="DisableForm"
+                          FormName="seasonal-rate-disable"
+                          method="post"
+                          OnValidSubmit="HandleDisable">
+                    <input type="hidden" name="DisableForm.SeasonalRateId" value="@target.SeasonalRateId" />
+                    <div class="field" style="margin-top: 12px;">
+                        <label for="sr-disable-reason">Reason (optional)</label>
+                        <input id="sr-disable-reason" name="DisableForm.Reason" class="input" maxlength="255" value="@DisableForm.Reason" placeholder="Temporarily paused" />
+                    </div>
+                </EditForm>
+            }
+        </ChildContent>
+        <Footer>
+            @if (target is null)
+            {
+                <a class="btn-outline" href="@ListUrl()">Close</a>
+            }
+            else
+            {
+                <a class="btn-outline" href="@ListUrl()">Cancel</a>
+                <button type="submit" form="seasonal-rate-disable" class="btn-ink">Disable</button>
+            }
+        </Footer>
+    </Modal>
+}
+else if (Modal == "enable" && Id.HasValue)
+{
+    var target = _allItems.FirstOrDefault(x => x.SeasonalRateId == Id.Value);
+    <Modal Title="Enable seasonal rate" CloseHref="@ListUrl()" Size="sm">
+        <ChildContent>
+            @if (target is null)
+            {
+                <div class="alert" role="alert">Seasonal rate not found.</div>
+            }
+            else
+            {
+                <p>Re-enable <strong>'@target.Name'</strong> for <strong>@target.RoomTypeName</strong>? It will apply to new quotes again if it does not overlap another scheduled season.</p>
+                <EditForm id="seasonal-rate-enable"
+                          Model="EnableForm"
+                          FormName="seasonal-rate-enable"
+                          method="post"
+                          OnValidSubmit="HandleEnable">
+                    <input type="hidden" name="EnableForm.SeasonalRateId" value="@target.SeasonalRateId" />
+                </EditForm>
+            }
+        </ChildContent>
+        <Footer>
+            @if (target is null)
+            {
+                <a class="btn-outline" href="@ListUrl()">Close</a>
+            }
+            else
+            {
+                <a class="btn-outline" href="@ListUrl()">Cancel</a>
+                <button type="submit" form="seasonal-rate-enable" class="btn-lime">Enable</button>
+            }
+        </Footer>
+    </Modal>
+}
+else if (Modal == "cancel" && Id.HasValue)
+{
+    var target = _allItems.FirstOrDefault(x => x.SeasonalRateId == Id.Value);
+    <Modal Title="Cancel seasonal rate" CloseHref="@ListUrl()" Size="sm">
+        <ChildContent>
+            @if (target is null)
+            {
+                <div class="alert" role="alert">Seasonal rate not found.</div>
+            }
+            else
+            {
+                <p>Cancel <strong>'@target.Name'</strong> for <strong>@target.RoomTypeName</strong>? Cancelled seasonal rates are kept for history and cannot be edited or re-enabled.</p>
+                <EditForm id="seasonal-rate-cancel"
+                          Model="CancelForm"
+                          FormName="seasonal-rate-cancel"
+                          method="post"
+                          OnValidSubmit="HandleCancel">
+                    <input type="hidden" name="CancelForm.SeasonalRateId" value="@target.SeasonalRateId" />
+                    <div class="field" style="margin-top: 12px;">
+                        <label for="sr-cancel-reason">Reason (optional)</label>
+                        <input id="sr-cancel-reason" name="CancelForm.Reason" class="input" maxlength="255" value="@CancelForm.Reason" placeholder="Promotion replaced" />
+                    </div>
+                </EditForm>
+            }
+        </ChildContent>
+        <Footer>
+            @if (target is null)
+            {
+                <a class="btn-outline" href="@ListUrl()">Close</a>
+            }
+            else
+            {
+                <a class="btn-outline" href="@ListUrl()">Back</a>
+                <button type="submit" form="seasonal-rate-cancel" class="btn-danger">Cancel rate</button>
+            }
+        </Footer>
+    </Modal>
+}
 
 @code {
     [CascadingParameter] public HttpContext? HttpContext { get; set; }
@@ -323,6 +464,9 @@ else if (Modal == "delete" && Id.HasValue)
 
     [SupplyParameterFromForm(FormName = "seasonal-rate-form")] public SeasonalRateFormModel Form { get; set; } = new();
     [SupplyParameterFromForm(FormName = "seasonal-rate-delete")] public DeleteFormModel DeleteForm { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "seasonal-rate-disable")] public StatusActionFormModel DisableForm { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "seasonal-rate-enable")] public StatusActionFormModel EnableForm { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "seasonal-rate-cancel")] public StatusActionFormModel CancelForm { get; set; } = new();
 
     private IReadOnlyList<SeasonalRateListItem> _allItems = [];
     private IReadOnlyList<RoomType> _roomTypes = [];
@@ -332,14 +476,23 @@ else if (Modal == "delete" && Id.HasValue)
     private string ActiveStatus => string.IsNullOrWhiteSpace(StatusFilter) ? "current" : StatusFilter.ToLowerInvariant();
     private bool IsCreateOrEdit => Modal is "create" or "edit";
     private bool IsPost => HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
-    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+    private DateOnly Today => HotelTime.Today(Clock);
+
+    private int CurrentCount => _allItems.Count(x => x.Status is SeasonStatus.Active or SeasonStatus.Upcoming);
+    private int ActiveCount => _allItems.Count(x => x.Status == SeasonStatus.Active);
+    private int UpcomingCount => _allItems.Count(x => x.Status == SeasonStatus.Upcoming);
+    private int DisabledCount => _allItems.Count(x => x.Status == SeasonStatus.Disabled);
+    private int CancelledCount => _allItems.Count(x => x.Status == SeasonStatus.Cancelled);
+    private int EndedCount => _allItems.Count(x => x.Status == SeasonStatus.Ended);
 
     private IReadOnlyList<SeasonalRateListItem> FilteredItems => ActiveStatus switch
     {
         "all" => _allItems,
         "active" => _allItems.Where(x => x.Status == SeasonStatus.Active).ToList(),
         "upcoming" => _allItems.Where(x => x.Status == SeasonStatus.Upcoming).ToList(),
-        "expired" => _allItems.Where(x => x.Status == SeasonStatus.Expired).ToList(),
+        "disabled" => _allItems.Where(x => x.Status == SeasonStatus.Disabled).ToList(),
+        "cancelled" => _allItems.Where(x => x.Status == SeasonStatus.Cancelled).ToList(),
+        "ended" => _allItems.Where(x => x.Status == SeasonStatus.Ended).ToList(),
         _ => _allItems.Where(x => x.Status is SeasonStatus.Active or SeasonStatus.Upcoming).ToList()
     };
 
@@ -347,7 +500,9 @@ else if (Modal == "delete" && Id.HasValue)
     {
         "active" => "No active seasons",
         "upcoming" => "No upcoming seasons",
-        "expired" => "No expired seasons",
+        "disabled" => "No disabled seasons",
+        "cancelled" => "No cancelled seasons",
+        "ended" => "No ended seasons",
         "all" => "No seasonal rates",
         _ => "No current seasons"
     };
@@ -501,6 +656,57 @@ else if (Modal == "delete" && Id.HasValue)
         Nav.NavigateTo(ListUrl());
     }
 
+    private async Task HandleDisable()
+    {
+        var targetId = DisableForm.SeasonalRateId > 0 ? DisableForm.SeasonalRateId : (Id ?? 0);
+        var existingName = _allItems.FirstOrDefault(x => x.SeasonalRateId == targetId)?.Name ?? "Seasonal rate";
+
+        var result = await SeasonalRateSvc.DisableAsync(targetId, DisableForm.Reason);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", $"{existingName} was disabled.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Couldn't disable seasonal rate.");
+        }
+
+        Nav.NavigateTo(ListUrl());
+    }
+
+    private async Task HandleEnable()
+    {
+        var targetId = EnableForm.SeasonalRateId > 0 ? EnableForm.SeasonalRateId : (Id ?? 0);
+        var existingName = _allItems.FirstOrDefault(x => x.SeasonalRateId == targetId)?.Name ?? "Seasonal rate";
+
+        var result = await SeasonalRateSvc.EnableAsync(targetId);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", $"{existingName} was re-enabled.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Couldn't enable seasonal rate.");
+        }
+
+        Nav.NavigateTo(ListUrl());
+    }
+
+    private async Task HandleCancel()
+    {
+        var targetId = CancelForm.SeasonalRateId > 0 ? CancelForm.SeasonalRateId : (Id ?? 0);
+        var existingName = _allItems.FirstOrDefault(x => x.SeasonalRateId == targetId)?.Name ?? "Seasonal rate";
+
+        var result = await SeasonalRateSvc.CancelAsync(targetId, CancelForm.Reason);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", $"{existingName} was cancelled.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Couldn't cancel seasonal rate.");
+        }
+
+        Nav.NavigateTo(ListUrl());
+    }
+
     private static decimal ComputeMultiplier(string? direction, int percentage)
     {
         decimal pct = Math.Max(0, percentage) / 100m;
@@ -542,5 +748,11 @@ else if (Modal == "delete" && Id.HasValue)
     public sealed class DeleteFormModel
     {
         public long SeasonalRateId { get; set; }
+    }
+
+    public sealed class StatusActionFormModel
+    {
+        public long SeasonalRateId { get; set; }
+        public string? Reason { get; set; }
     }
 }

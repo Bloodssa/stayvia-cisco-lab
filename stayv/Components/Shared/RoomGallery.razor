@@ -1,0 +1,155 @@
+@using db1.Entities
+@using db1.Services.Interfaces
+@using stayv.Helpers
+@inject NavigationManager Nav
+@inject IWebHostEnvironment Env
+@inject IRoomImageStorage ImageStorage
+
+<div class="room-gallery">
+    @if (Resolved.Count == 0)
+    {
+        <div class="gallery-placeholder">
+            <Icon Name="bed" Size="32" />
+            <span>@RoomName</span>
+        </div>
+    }
+    else
+    {
+        var count = Resolved.Count;
+        var gridClass = count switch
+        {
+            1 => "gallery-single",
+            2 => "gallery-two",
+            3 => "gallery-three",
+            _ => "gallery-multi"
+        };
+
+        <div class="gallery-grid @gridClass">
+            @for (int i = 0; i < Math.Min(count, 5); i++)
+            {
+                int photoNum = i + 1;
+                bool showMore = i == 4 && count > 5;
+                int extra = count - 5;
+                string href = showMore ? AllPhotosHref : PhotoHref(photoNum);
+
+                <a class="gallery-tile" href="@href" aria-label="@($"{RoomName} — photo {photoNum} of {count}")">
+                    <img src="@Resolved[i]"
+                         alt="@($"{RoomName} — photo {photoNum} of {count}")"
+                         loading="@(i == 0 ? "eager" : "lazy")" />
+                    @if (showMore)
+                    {
+                        <span class="gallery-more-overlay">+@extra photos</span>
+                    }
+                </a>
+            }
+        </div>
+
+        <div class="gallery-mobile-strip" aria-label="@RoomName photos">
+            @for (int i = 0; i < count; i++)
+            {
+                int photoNum = i + 1;
+                <a class="gallery-mobile-slide" href="@PhotoHref(photoNum)">
+                    <img src="@Resolved[i]"
+                         alt="@($"{RoomName} — photo {photoNum} of {count}")"
+                         loading="@(i == 0 ? "eager" : "lazy")" />
+                    <span class="gallery-counter-pill">@photoNum / @count</span>
+                </a>
+            }
+        </div>
+
+        @if (count > 1)
+        {
+            <div class="gallery-actions">
+                <a class="btn-outline btn-sm" href="@AllPhotosHref">
+                    <Icon Name="grid" Size="15" />
+                    <span>View all photos (@count)</span>
+                </a>
+            </div>
+        }
+    }
+</div>
+
+@if (Resolved.Count > 0 && IsViewingAll)
+{
+    <div class="gallery-viewer" role="dialog" aria-modal="true" aria-label="@($"{RoomName} — {Resolved.Count} photos")">
+        <div class="gallery-viewer-bar">
+            <span class="gallery-viewer-title">@RoomName — @Resolved.Count photos</span>
+            <div class="gallery-viewer-actions">
+                <a class="btn-outline btn-sm" href="@CloseHref" data-gallery-close autofocus>Close</a>
+            </div>
+        </div>
+        <div class="gallery-viewer-body">
+            <div class="gallery-all-grid">
+                @for (int i = 0; i < Resolved.Count; i++)
+                {
+                    int photoNum = i + 1;
+                    <a class="gallery-all-item" href="@PhotoHref(photoNum)">
+                        <img src="@Resolved[i]"
+                             alt="@($"{RoomName} — photo {photoNum} of {Resolved.Count}")"
+                             loading="@(i < 3 ? "eager" : "lazy")" />
+                    </a>
+                }
+            </div>
+        </div>
+    </div>
+}
+else if (Resolved.Count > 0 && ActivePhotoIndex is int idx)
+{
+    int total = Resolved.Count;
+    int prev = idx == 1 ? total : idx - 1;
+    int next = idx == total ? 1 : idx + 1;
+
+    <div class="gallery-viewer is-single" role="dialog" aria-modal="true" aria-label="@($"{RoomName} — photo {idx} of {total}")">
+        <div class="gallery-viewer-bar">
+            <span class="gallery-viewer-title">@idx / @total · @RoomName</span>
+            <div class="gallery-viewer-actions">
+                <a class="gallery-nav-btn" href="@AllPhotosHref">All photos</a>
+                <a class="gallery-nav-btn" href="@CloseHref" data-gallery-close autofocus>Close</a>
+            </div>
+        </div>
+        <div class="gallery-stage">
+            <img src="@Resolved[idx - 1]" alt="@($"{RoomName} — photo {idx} of {total}")" />
+        </div>
+        @if (total > 1)
+        {
+            <div class="gallery-viewer-foot">
+                <a class="gallery-nav-btn" href="@PhotoHref(prev)" data-gallery-prev>Previous</a>
+                <span style="font-variant-numeric: tabular-nums; font-size: 14px;">@idx / @total</span>
+                <a class="gallery-nav-btn" href="@PhotoHref(next)" data-gallery-next>Next</a>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<RoomImage> Images { get; set; } = [];
+    [Parameter, EditorRequired] public string RoomName { get; set; } = "";
+    [Parameter, EditorRequired] public string BaseUrl { get; set; } = "";
+
+    private List<string> Resolved => Images
+        .OrderByDescending(i => i.IsPrimary)
+        .ThenBy(i => i.RoomImageId)
+        .Select(i => RoomPhotoHelper.Resolve(i.ImagePath, Env, ImageStorage))
+        .Where(s => s is not null)
+        .Select(s => s!)
+        .ToList();
+
+    private (bool all, int? photo) ParseViewerQuery()
+    {
+        var uri = new Uri(Nav.Uri);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+        bool all = query.TryGetValue("photos", out var pv) && string.Equals(pv.ToString(), "all", StringComparison.OrdinalIgnoreCase);
+        int? photo = null;
+        if (query.TryGetValue("photo", out var ph) && int.TryParse(ph.ToString(), out int num) && num >= 1 && num <= Resolved.Count)
+            photo = num;
+        return (all, photo);
+    }
+
+    private bool IsViewingAll => ParseViewerQuery().all;
+    private int? ActivePhotoIndex => ParseViewerQuery().photo;
+
+    private string AllPhotosHref => Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["photos"] = "all", ["photo"] = null });
+    private string PhotoHref(int n) => Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["photos"] = null, ["photo"] = n });
+    private string CloseHref => Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["photos"] = null, ["photo"] = null });
+}
+

@@ -1,0 +1,261 @@
+@page "/my"
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Helpers
+@using db1.Services.Interfaces
+@using stayv.Helpers
+@inject IGuestPortalService PortalSvc
+@inject IRoomTypeService RoomTypeSvc
+@inject IRoomService RoomSvc
+@inject ISeasonalRateService SeasonalRateSvc
+@inject IPricingService PricingSvc
+@inject IRoomImageStorage ImageStorage
+@inject IWebHostEnvironment Env
+@inject TimeProvider Clock
+
+<PageTitle>My stay · @HotelInfo.Name</PageTitle>
+
+<div class="guest-greeting">
+    <h1>@GreetingText</h1>
+    <p>Here's your stay at @HotelInfo.Name.</p>
+</div>
+
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert" role="alert">@_loadError</div>
+}
+else if (_overview is not null)
+{
+    @if (_overview.CurrentStay is { } cur)
+    {
+        var curPhoto = RoomPhotoHelper.Resolve(cur.PrimaryPhoto, Env, ImageStorage);
+        <section class="stay-hero-card" aria-label="Current stay">
+            <div class="stay-hero-media">
+                @if (curPhoto is not null)
+                {
+                    <img src="@curPhoto" alt="@cur.RoomTypeName Room @cur.RoomNumber" />
+                }
+                else
+                {
+                    <div class="stay-hero-placeholder">
+                        <Icon Name="bed" Size="32" />
+                        <span>@cur.RoomTypeName · Room @cur.RoomNumber</span>
+                    </div>
+                }
+
+                <div class="stay-hero-overlay">
+                    <div>
+                        <h2>@cur.RoomTypeName · Room @cur.RoomNumber</h2>
+                        <p class="stay-hero-meta">
+                            Floor @cur.FloorNumber · Checked in · @Format.NightsLeftLabel(cur.NightsLeft) · Check-out @Format.DateWithDay(cur.CheckOutDate), @HotelInfo.CheckOutTime
+                        </p>
+                    </div>
+                    <StatusBadge Status="@ReservationStatuses.CheckedIn" Audience="guest" />
+                </div>
+            </div>
+
+            <div class="stay-hero-foot">
+                <div>
+                    @if (cur.Balance > 0)
+                    {
+                        <span class="stay-balance-note">@Format.Money(cur.Balance) to pay at the front desk</span>
+                    }
+                    else
+                    {
+                        <span class="subtext">Balance settled · @cur.ApprovedAddOnsCount approved add-on(s)</span>
+                    }
+                </div>
+                <div class="stay-hero-actions">
+                    <a class="btn-lime btn-sm" href="/my/services?reservation=@cur.ReservationId">Request a service</a>
+                    <a class="btn-outline btn-sm" href="/my/bookings/@cur.ReservationId">View bill</a>
+                </div>
+            </div>
+        </section>
+    }
+    else if (_overview.NextStay is { } next)
+    {
+        var nextPhoto = RoomPhotoHelper.Resolve(next.PrimaryPhoto, Env, ImageStorage);
+        <section class="stay-hero-card" aria-label="Next stay">
+            <div class="stay-hero-media">
+                @if (nextPhoto is not null)
+                {
+                    <img src="@nextPhoto" alt="@next.RoomTypeName Room @next.RoomNumber" />
+                }
+                else
+                {
+                    <div class="stay-hero-placeholder">
+                        <Icon Name="bed" Size="32" />
+                        <span>@next.RoomTypeName · Room @next.RoomNumber</span>
+                    </div>
+                }
+
+                <div class="stay-hero-overlay">
+                    <div>
+                        <h2>@next.RoomTypeName · Room @next.RoomNumber</h2>
+                        <p class="stay-hero-meta">
+                            Floor @next.FloorNumber · Confirmed · @Format.DaysUntilLabel(next.DaysUntilCheckIn) · Check-in @Format.DateWithDay(next.CheckInDate), @HotelInfo.CheckInTime
+                        </p>
+                    </div>
+                    <StatusBadge Status="@ReservationStatuses.Confirmed" Audience="guest" />
+                </div>
+            </div>
+
+            <div class="stay-hero-foot">
+                <div>
+                    @if (next.Balance > 0)
+                    {
+                        <span class="stay-balance-note">@Format.Money(next.Balance) to pay at the front desk</span>
+                    }
+                    else
+                    {
+                        <span class="subtext">@next.Nights night(s) · Balance settled</span>
+                    }
+                </div>
+                <div class="stay-hero-actions">
+                    <a class="btn-lime btn-sm" href="/my/services?reservation=@next.ReservationId">Request a service</a>
+                    <a class="btn-outline btn-sm" href="/my/bookings/@next.ReservationId">View booking</a>
+                </div>
+            </div>
+        </section>
+    }
+
+    @if (!_overview.HasAnyStay)
+    {
+        <EmptyState IconName="bed"
+                    Title="No stays yet"
+                    Text="Browse our rooms and send a stay request whenever you're ready to visit.">
+            <Action>
+                <a class="btn-lime" href="/rooms">Find a room</a>
+            </Action>
+        </EmptyState>
+
+        @if (_featuredRoomTypes.Count > 0)
+        {
+            <div style="margin-top: 28px;">
+                <h2 class="guest-section-title">Featured rooms</h2>
+                <div class="feature-rail">
+                    @foreach (var rt in _featuredRoomTypes)
+                    {
+                        var repRoom = _rooms.FirstOrDefault(r => r.RoomTypeId == rt.RoomTypeId);
+                        var href = repRoom is not null ? $"/rooms/{repRoom.RoomId}" : $"/rooms?type={rt.RoomTypeId}";
+                        var lowest = PricingSvc.LowestCurrentRate(rt, _activeSeasons, Today);
+                        var photo = repRoom is not null ? RoomPhotoHelper.Resolve(repRoom.PrimaryImagePath, Env, ImageStorage) : null;
+
+                        <RoomFeatureCard Href="@href"
+                                         Title="@rt.Name"
+                                         Meta="@($"Up to {rt.MaxOccupancy} guest(s) · {HotelInfo.BedSummary(rt.Name)}")"
+                                         PricePerNight="@lowest"
+                                         ImageUrl="@photo"
+                                         Amenities="@HotelInfo.RoomAmenities(rt.Name)" />
+                    }
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        <div class="guest-overview-grid">
+            <section class="panel">
+                <h2 class="guest-section-title">Pending requests</h2>
+                @if (_overview.PendingRequests.Count == 0)
+                {
+                    <p class="subtext">No requests waiting for confirmation.</p>
+                }
+                else
+                {
+                    @foreach (var p in _overview.PendingRequests)
+                    {
+                        <div class="pending-card">
+                            <div class="pending-card-info">
+                                <strong>@p.RoomTypeName · @Format.Date(p.CheckInDate) – @Format.Date(p.CheckOutDate)</strong>
+                                <span>Requested @Format.Date(p.DateBooked) · @p.Nights night(s)</span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <StatusBadge Status="@ReservationStatuses.Pending" Audience="guest" />
+                                <a class="btn-outline btn-sm" href="/my/bookings/@p.ReservationId">Details</a>
+                            </div>
+                        </div>
+                    }
+                    <p class="subtext" style="margin-top: 12px; font-size: 13px;">@HotelInfo.ConfirmationNote</p>
+                }
+            </section>
+
+            <section class="panel">
+                <h2 class="guest-section-title">Recent service requests</h2>
+                @if (_overview.RecentServiceRequests.Count == 0)
+                {
+                    <p class="subtext">No service requests yet.</p>
+                }
+                else
+                {
+                    @foreach (var s in _overview.RecentServiceRequests)
+                    {
+                        <div class="service-feed-row">
+                            <div>
+                                <strong>@s.ServiceName &times;@s.Quantity</strong>
+                                <span class="table-sub">Room @s.RoomNumber · @Format.Date(s.RequestedAt)</span>
+                            </div>
+                            <StatusBadge Status="@s.Status" Audience="guest" Kind="service" />
+                        </div>
+                    }
+                    <div style="margin-top: 12px;">
+                        <a class="btn-outline btn-sm" href="/my/services">Manage services</a>
+                    </div>
+                }
+            </section>
+        </div>
+    }
+}
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    private GuestOverviewDto? _overview;
+    private IReadOnlyList<RoomType> _featuredRoomTypes = [];
+    private IReadOnlyList<RoomListItem> _rooms = [];
+    private IReadOnlyList<SeasonalRate> _activeSeasons = [];
+    private string? _loadError;
+
+    private DateOnly Today => HotelTime.Today(Clock);
+    private DateTime LocalNow => HotelTime.Now(Clock);
+
+    private string GreetingText
+    {
+        get
+        {
+            var fullName = HttpContext?.User.FindFirst("full_name")?.Value
+                ?? HttpContext?.User.Identity?.Name
+                ?? "Guest";
+            var firstName = fullName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Guest";
+            return $"{Format.Greeting(LocalNow)}, {firstName}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var overviewRes = await PortalSvc.GetOverviewAsync();
+        if (!overviewRes.Success)
+        {
+            _loadError = overviewRes.Error;
+            return;
+        }
+        _overview = overviewRes.Value;
+
+        if (_overview is { HasAnyStay: false })
+        {
+            var typesTask = RoomTypeSvc.GetAllAsync();
+            var roomsTask = RoomSvc.GetAllAsync();
+            var seasonsTask = PricingSvc.GetActiveForRangeAsync(Today, Today.AddDays(7));
+            await Task.WhenAll(typesTask, roomsTask, seasonsTask);
+
+            if (typesTask.Result.Success && typesTask.Result.Value is not null)
+                _featuredRoomTypes = typesTask.Result.Value.Take(3).ToList();
+            if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
+                _rooms = roomsTask.Result.Value;
+            if (seasonsTask.Result.Success && seasonsTask.Result.Value is not null)
+                _activeSeasons = seasonsTask.Result.Value;
+        }
+    }
+}
+

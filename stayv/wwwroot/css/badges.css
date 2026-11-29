@@ -37,3 +37,16 @@
     color: var(--color-danger);
 }
 
+.status-outline {
+    border-color: var(--color-border-strong);
+    background: var(--color-background);
+    color: var(--color-text);
+}
+
+.status-muted {
+    border-color: var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-muted);
+    gap: 5px;
+}
+

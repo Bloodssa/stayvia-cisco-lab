@@ -41,6 +41,7 @@ namespace stayv.Extensions
             services.AddScoped<IStayRepository, StayRepository>();
             services.AddScoped<IReservationServiceLineRepository, ReservationServiceLineRepository>();
             services.AddScoped<IPaymentRepository, PaymentRepository>();
+            services.AddScoped<IReportRepository, ReportRepository>();
 
             // services
             services.AddTransient<IAuthService, AuthService>();
@@ -56,6 +57,10 @@ namespace stayv.Extensions
             services.AddTransient<IReservationService, ReservationService>();
             services.AddScoped<IPaymentService, PaymentService>();
             services.AddTransient<IServiceCatalogService, ServiceCatalogService>();
+            services.AddScoped<IReportService, ReportService>();
+            services.AddScoped<IGuestPortalService, GuestPortalService>();
+            services.AddScoped<IAccountService, AccountService>();
+            services.AddScoped<stayv.Services.ReportExportService>();
 
             return services;
         }

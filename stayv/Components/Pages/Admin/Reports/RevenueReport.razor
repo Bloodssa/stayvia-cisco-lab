@@ -1,16 +1,22 @@
 @page "/admin/reports/revenue"
 @using db1.Entities.Dto
+@using db1.Helpers
 @using db1.Services.Interfaces
 @inject IStayService StaySvc
+@inject TimeProvider Clock
 
 <PageTitle>Revenue by room type · Stayvia</PageTitle>
 
 <PageHeader Title="Revenue by room type" Subtitle="Bookings, nights sold and revenue per room category.">
     <Actions>
         <a class="btn-outline" href="/admin/reports">All reports</a>
-        <a class="btn-outline" href="/admin/reports/revenue?from=@From&to=@To&export=pdf">
+        <a class="btn-outline" href="/admin/reports/revenue/download?format=pdf&from=@From&to=@To">
             <Icon Name="download" Size="16" />
-            <span>Export PDF</span>
+            <span>PDF</span>
+        </a>
+        <a class="btn-outline" href="/admin/reports/revenue/download?format=csv&from=@From&to=@To">
+            <Icon Name="download" Size="16" />
+            <span>CSV</span>
         </a>
         <button type="button" class="btn-lime" onclick="window.print()">
             <Icon Name="printer" Size="16" />
@@ -19,10 +25,11 @@
     </Actions>
 </PageHeader>
 
-@if (Export == "pdf")
-{
-    <div class="alert alert-success no-print" role="status">PDF export queued for Revenue by room type (UI preview).</div>
-}
+<ChipGroup Label="Quick range">
+    <FilterChip Text="1 week"  Href="@WeekHref"  Active="@IsWeekRange" />
+    <FilterChip Text="1 month" Href="@MonthHref" Active="@IsMonthRange" />
+    <FilterChip Text="1 year"  Href="@YearHref"  Active="@IsYearRange" />
+</ChipGroup>
 
 <FilterBar Action="/admin/reports/revenue" ResetHref="/admin/reports/revenue">
     <div class="field">
@@ -67,17 +74,26 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
-    [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
-    [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
+    [SupplyParameterFromQuery(Name = "to")]   public string? To   { get; set; }
 
     private IReadOnlyList<RoomTypeRevenueItem> _rows = [];
 
+    private DateOnly Today    => HotelTime.Today(Clock);
+    private DateOnly? FromDate => DateOnly.TryParse(From, out var f) ? f : null;
+    private DateOnly? ToDate   => DateOnly.TryParse(To,   out var t) ? t : null;
+
+    // pre-computed for chip Active (avoid complex expressions in component attributes)
+    private bool IsWeekRange  => FromDate == Today && ToDate == Today.AddDays(6);
+    private bool IsMonthRange => FromDate == Today.AddMonths(-1) && ToDate == Today;
+    private bool IsYearRange  => FromDate == Today.AddYears(-1) && ToDate == Today;
+
+    private string WeekHref  => $"/admin/reports/revenue?from={Format.DateIso(Today)}&to={Format.DateIso(Today.AddDays(6))}";
+    private string MonthHref => $"/admin/reports/revenue?from={Format.DateIso(Today.AddMonths(-1))}&to={Format.DateIso(Today)}";
+    private string YearHref  => $"/admin/reports/revenue?from={Format.DateIso(Today.AddYears(-1))}&to={Format.DateIso(Today)}";
+
     protected override async Task OnInitializedAsync()
     {
-        DateOnly? fromDate = DateOnly.TryParse(From, out var f) ? f : null;
-        DateOnly? toDate = DateOnly.TryParse(To, out var t) ? t : null;
-
-        var result = await StaySvc.GetRevenueByRoomTypeAsync(fromDate, toDate);
+        var result = await StaySvc.GetRevenueByRoomTypeAsync(FromDate, ToDate);
         if (result.Success && result.Value is not null)
             _rows = result.Value;
     }

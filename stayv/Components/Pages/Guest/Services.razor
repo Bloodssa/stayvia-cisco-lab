@@ -1,0 +1,259 @@
+@page "/my/services"
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Services.Interfaces
+@using stayv.Security
+@inject IStayService StaySvc
+@inject IHotelServiceService ServiceSvc
+@inject IServiceRequestService ServiceRequestSvc
+@inject NavigationManager Nav
+
+<PageTitle>Request a service · @HotelInfo.Name</PageTitle>
+
+<PageHeader Title="Request a service" Subtitle="Order add-ons for your confirmed or current stay." />
+
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert" role="alert">@_loadError</div>
+}
+else if (_eligibleStays.Count == 0)
+{
+    <EmptyState IconName="concierge"
+                Title="Services can be requested once your booking is confirmed"
+                Text="When our front desk confirms your stay, you can request breakfast, laundry, airport transfers, and more here.">
+        <Action>
+            <a class="btn-lime" href="/my/bookings">View my bookings</a>
+        </Action>
+    </EmptyState>
+}
+else
+{
+    @if (_eligibleStays.Count > 1)
+    {
+        <div style="margin-bottom: 16px;">
+            <ChipGroup Label="Choose stay">
+                @foreach (var s in _eligibleStays)
+                {
+                    <FilterChip Text="@($"Room {s.RoomNumber} · {Format.Date(s.CheckInDate)}")"
+                                Href="@($"/my/services?reservation={s.ReservationId}")"
+                                Active="@(SelectedStay?.ReservationId == s.ReservationId)" />
+                }
+            </ChipGroup>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(_formError))
+    {
+        <div class="alert" role="alert" style="margin-bottom: 16px;">@_formError</div>
+    }
+
+    <div class="split-layout">
+        <div class="panel">
+            <FormSection Title="Request an add-on" Description="@($"For Room {SelectedStay!.RoomNumber} ({SelectedStay.RoomTypeName}) · {Format.Date(SelectedStay.CheckInDate)} – {Format.Date(SelectedStay.CheckOutDate)}")">
+                <form method="post" @formname="guest-service-request" @onsubmit="HandleRequest">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Form.ReservationId" value="@SelectedStay.ReservationId" />
+
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="svc-select">Service</label>
+                            <select id="svc-select" name="Form.ServiceId" class="input">
+                                @foreach (var svc in _services)
+                                {
+                                    var unit = HotelInfo.ServiceUnitHint(svc.Name);
+                                    <option value="@svc.ServiceId" selected="@(Form.ServiceId == svc.ServiceId)">
+                                        @svc.Name · @Format.Money(svc.Price)@(unit is not null ? $" ({unit})" : "")
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="svc-qty">Quantity</label>
+                            <input id="svc-qty" name="Form.Quantity" type="number" min="1" max="20" class="input" value="@Form.Quantity" />
+                        </div>
+                    </div>
+
+                    <div class="field" style="margin-top: 12px;">
+                        <label for="svc-notes">Preferred date/time or note (optional)</label>
+                        <input id="svc-notes" name="Form.Notes" type="text" maxlength="255" class="input" value="@Form.Notes" placeholder="e.g. Tomorrow 7:30 AM" />
+                    </div>
+
+                    <div style="margin-top: 16px;">
+                        <button type="submit" class="btn-lime">Send request</button>
+                    </div>
+                </form>
+            </FormSection>
+
+            <FormSection Title="Requests for this stay" Description="Approved services are added to your stay bill.">
+                @if (_selectedBill is null || _selectedBill.AddOns.Count == 0)
+                {
+                    <p class="subtext">No services requested for this stay yet.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Service</th>
+                                    <th scope="col" class="num">Qty</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col" class="num">Subtotal</th>
+                                    <th scope="col" class="actions-col">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in _selectedBill.AddOns)
+                                {
+                                    <tr>
+                                        <td>
+                                            <strong>@line.ServiceName</strong>
+                                            @if (!string.IsNullOrWhiteSpace(line.Notes))
+                                            {
+                                                <span class="table-sub">@line.Notes</span>
+                                            }
+                                        </td>
+                                        <td class="num">@line.Quantity</td>
+                                        <td><StatusBadge Status="@line.Status" Audience="guest" Kind="service" /></td>
+                                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(line.Subtotal)</td>
+                                        <td class="actions-col">
+                                            @if (line.Status == ServiceRequestStatuses.Pending)
+                                            {
+                                                <form method="post"
+                                                      @formname="@($"cancel-line-{line.ReservationServiceId}")"
+                                                      @onsubmit="() => HandleCancel(line.ReservationServiceId)">
+                                                    <AntiforgeryToken />
+                                                    <button type="submit" class="btn-ghost-danger btn-sm">Cancel</button>
+                                                </form>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </FormSection>
+        </div>
+
+        <aside class="panel summary-sticky">
+            <h2>Available services</h2>
+            <ul class="addons-list" style="margin-top: 12px;">
+                @foreach (var svc in _services)
+                {
+                    var unit = HotelInfo.ServiceUnitHint(svc.Name);
+                    <li class="addons-row">
+                        <span class="addons-name">
+                            <strong>@svc.Name</strong>
+                            @if (unit is not null)
+                            {
+                                <span class="subtext" style="font-size: 12px;"> · @unit</span>
+                            }
+                        </span>
+                        <span class="addons-price">@Format.Money(svc.Price)</span>
+                    </li>
+                }
+            </ul>
+        </aside>
+    </div>
+}
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    [SupplyParameterFromQuery(Name = "reservation")] public long? ReservationParam { get; set; }
+    [SupplyParameterFromForm(FormName = "guest-service-request")] public ServiceRequestForm Form { get; set; } = new();
+
+    private IReadOnlyList<ReservationRowDto> _eligibleStays = [];
+    private IReadOnlyList<ServiceListItem> _services = [];
+    private ReservationBill? _selectedBill;
+    private string? _loadError;
+    private string? _formError;
+
+    private ReservationRowDto? SelectedStay
+    {
+        get
+        {
+            if (_eligibleStays.Count == 0) return null;
+            if (ReservationParam.HasValue)
+            {
+                var match = _eligibleStays.FirstOrDefault(s => s.ReservationId == ReservationParam.Value);
+                if (match is not null) return match;
+            }
+            return _eligibleStays.FirstOrDefault(s => s.Status == ReservationStatuses.CheckedIn)
+                ?? _eligibleStays[0];
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var staysTask = StaySvc.GetMyBookingsAsync();
+        var svcTask = ServiceSvc.GetAllAsync();
+        await Task.WhenAll(staysTask, svcTask);
+
+        if (!staysTask.Result.Success)
+        {
+            _loadError = staysTask.Result.Error;
+            return;
+        }
+
+        _eligibleStays = (staysTask.Result.Value ?? [])
+            .Where(s => s.Status is ReservationStatuses.CheckedIn or ReservationStatuses.Confirmed)
+            .OrderByDescending(s => s.Status == ReservationStatuses.CheckedIn)
+            .ThenBy(s => s.CheckInDate)
+            .ToList();
+
+        if (svcTask.Result.Success && svcTask.Result.Value is not null)
+        {
+            _services = svcTask.Result.Value;
+            if (Form.ServiceId == 0 && _services.Count > 0)
+                Form.ServiceId = _services[0].ServiceId;
+        }
+        if (Form.Quantity <= 0) Form.Quantity = 1;
+
+        if (SelectedStay is not null)
+        {
+            var billRes = await StaySvc.GetBillAsync(SelectedStay.ReservationId);
+            if (billRes.Success)
+                _selectedBill = billRes.Value;
+        }
+    }
+
+    private async Task HandleRequest()
+    {
+        long targetId = Form.ReservationId > 0 ? Form.ReservationId : (SelectedStay?.ReservationId ?? 0);
+        var result = await ServiceRequestSvc.RequestAsync(targetId, Form.ServiceId, Form.Quantity, Form.Notes);
+        if (!result.Success)
+        {
+            _formError = result.Error;
+            return;
+        }
+
+        var svcName = _services.FirstOrDefault(s => s.ServiceId == Form.ServiceId)?.Name ?? "Service";
+        if (HttpContext is not null)
+            FlashMessages.Set(HttpContext, "success", $"{svcName} ×{Form.Quantity} requested.");
+
+        Nav.NavigateTo($"/my/services?reservation={targetId}");
+    }
+
+    private async Task HandleCancel(long reservationServiceId)
+    {
+        var result = await ServiceRequestSvc.CancelRequestAsync(reservationServiceId);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", "Service request cancelled.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not cancel request.");
+        }
+        Nav.NavigateTo($"/my/services?reservation={SelectedStay?.ReservationId}");
+    }
+
+    public sealed class ServiceRequestForm
+    {
+        public long ReservationId { get; set; }
+        public long ServiceId { get; set; }
+        public int Quantity { get; set; } = 1;
+        public string? Notes { get; set; }
+    }
+}
+

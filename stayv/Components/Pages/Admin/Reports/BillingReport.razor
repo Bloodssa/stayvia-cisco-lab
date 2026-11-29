@@ -5,24 +5,27 @@
 
 <PageTitle>Billing statement report · Stayvia</PageTitle>
 
-<PageHeader Title="Reservation / billing statement" Subtitle="@(_bill is null ? "Select a reservation" : $"Statement for #{_bill.Reservation.ReservationId}")">
+<PageHeader Title="Reservation / billing statement"
+            Subtitle="@(_bill is null ? "Select a reservation" : $"Statement for #{_bill.Reservation.ReservationId}")">
     <Actions>
         <a class="btn-outline" href="/admin/reports">All reports</a>
-        <a class="btn-outline" href="/admin/reports/billing?reservationId=@SelectedId&export=pdf">
-            <Icon Name="download" Size="16" />
-            <span>Export PDF</span>
-        </a>
+        @if (SelectedId > 0)
+        {
+            <a class="btn-outline" href="/admin/reports/billing/download?format=pdf&reservationId=@SelectedId">
+                <Icon Name="download" Size="16" />
+                <span>PDF</span>
+            </a>
+            <a class="btn-outline" href="/admin/reports/billing/download?format=csv&reservationId=@SelectedId">
+                <Icon Name="download" Size="16" />
+                <span>CSV</span>
+            </a>
+        }
         <button type="button" class="btn-lime" onclick="window.print()">
             <Icon Name="printer" Size="16" />
             <span>Print</span>
         </button>
     </Actions>
 </PageHeader>
-
-@if (Export == "pdf")
-{
-    <div class="alert alert-success no-print" role="status">PDF export queued for Reservation #@SelectedId (UI preview).</div>
-}
 
 <FilterBar Action="/admin/reports/billing" ResetHref="/admin/reports/billing">
     <div class="field">
@@ -43,8 +46,8 @@
     var r = _bill.Reservation;
     <div class="stat-grid">
         <StatCard Label="Total charges" Value="@Format.Money(_bill.GrandTotal)" Hint="@($"Room {r.RoomNumber} · {r.Nights} night(s)")" />
-        <StatCard Label="Total paid" Value="@Format.Money(_bill.TotalPaid)" Hint="@($"{_bill.Payments.Count} payment(s)")" />
-        <StatCard Label="Balance due" Value="@Format.Money(Math.Max(0m, _bill.Balance))" Hint="@r.GuestName" />
+        <StatCard Label="Total paid"    Value="@Format.Money(_bill.TotalPaid)"  Hint="@($"{_bill.Payments.Count} payment(s)")" />
+        <StatCard Label="Balance due"   Value="@Format.Money(Math.Max(0m, _bill.Balance))" Hint="@r.GuestName" />
     </div>
 
     <div class="table-wrap">
@@ -83,7 +86,6 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "reservationId")] public long? ReservationId { get; set; }
-    [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
 
     private IReadOnlyList<ReservationRowDto> _reservations = [];
     private ReservationBill? _bill;

@@ -37,13 +37,23 @@ namespace stayv.Security
 
         private ClaimsPrincipal? GetPrincipal()
         {
-            // Interactive circuit: the state is already resolved, so this is a completed task
-            var state = _authProvider.GetAuthenticationStateAsync();
-            if (state.IsCompletedSuccessfully)
-                return state.Result.User;
+            // HTTP request (SSR pages, POST handlers, minimal API endpoints)
+            if (_accessor.HttpContext is { User: var httpUser })
+                return httpUser;
 
-            // First request / static rendering
-            return _accessor.HttpContext?.User;
+            // Interactive SignalR circuit: state is resolved by the circuit
+            try
+            {
+                var state = _authProvider.GetAuthenticationStateAsync();
+                if (state.IsCompletedSuccessfully)
+                    return state.Result.User;
+            }
+            catch (InvalidOperationException)
+            {
+                // Outside Razor component scope
+            }
+
+            return null;
         }
     }
 }

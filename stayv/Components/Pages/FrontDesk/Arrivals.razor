@@ -10,66 +10,158 @@
 
 <PageTitle>Arrivals &amp; departures · Stayvia</PageTitle>
 
-<PageHeader Title="Arrivals & departures" Subtitle="Check guests in and out across scheduled dates." />
+<PageHeader Title="Arrivals & departures" Subtitle="Action list for one day." />
 
-<Tabs Items="@ViewTabs" ActiveKey="@ActiveTab" AriaLabel="Schedule view" />
+<div class="arrivals-date-bar">
+    <div class="arrivals-date-nav">
+        <span class="arrivals-date-title">@DateHeading</span>
+        <a class="btn-outline btn-sm" href="@BuildUrl(SelectedDate.AddDays(-1), ActiveTab, ShowCompleted)" aria-label="Previous day">
+            <Icon Name="arrow-left" Size="14" />
+        </a>
+        <a class="btn-outline btn-sm" href="@BuildUrl(SelectedDate.AddDays(1), ActiveTab, ShowCompleted)" aria-label="Next day">
+            <Icon Name="arrow-right" Size="14" />
+        </a>
+        @if (SelectedDate != Today)
+        {
+            <a class="btn-outline btn-sm" href="@BuildUrl(Today, ActiveTab, ShowCompleted)">Today</a>
+        }
+    </div>
 
-<FilterBar Action="/frontdesk/arrivals" ResetHref="@($"/frontdesk/arrivals?tab={ActiveTab}")">
-    <input type="hidden" name="tab" value="@ActiveTab" />
-    <div class="field">
-        <label for="arr-from">From date</label>
-        <input id="arr-from" name="from" type="date" class="input" value="@Format.DateIso(FromDate)" />
-    </div>
-    <div class="field">
-        <label for="arr-to">To date</label>
-        <input id="arr-to" name="to" type="date" class="input" value="@Format.DateIso(ToDate)" />
-    </div>
-</FilterBar>
+    <form method="get" action="/frontdesk/arrivals" class="arrivals-date-form">
+        @if (!string.IsNullOrEmpty(Tab))
+        {
+            <input type="hidden" name="tab" value="@ActiveTab" />
+        }
+        @if (ShowCompleted)
+        {
+            <input type="hidden" name="completed" value="1" />
+        }
+        <label for="arr-date" class="sr-only">Date</label>
+        <input id="arr-date" name="date" type="date" value="@Format.DateIso(SelectedDate)" />
+        <button type="submit" class="btn-outline btn-sm">Go</button>
+    </form>
+</div>
 
 @if (!string.IsNullOrEmpty(_loadError))
 {
     <div class="alert" role="alert">@_loadError</div>
 }
-else if (_rows.Count == 0)
-{
-    <EmptyState IconName="arrivals" Title="@($"No {ActiveTab} in range")" Text="Adjust the date range to see upcoming check-ins or check-outs." />
-}
 else
 {
-    <div class="table-wrap">
-        <table class="table">
-            <thead>
-                <tr>
-                    <th scope="col">Res #</th>
-                    <th scope="col">Guest</th>
-                    <th scope="col">Room</th>
-                    <th scope="col">@(IsDepartures ? "Check-out" : "Check-in")</th>
-                    <th scope="col" class="num">Nights</th>
-                    <th scope="col" class="num">Balance</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" class="actions-col">Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var r in _rows)
+    @if (SelectedDate == Today && (_overdueArrivals.Count > 0 || _overdueDepartures.Count > 0))
+    {
+        <section class="arrivals-attention" aria-label="Needs attention">
+            <div class="arrivals-attention-head">
+                <span>Needs attention (@(_overdueArrivals.Count + _overdueDepartures.Count) overdue)</span>
+            </div>
+            <div class="arrivals-attention-list">
+                @foreach (var r in _overdueArrivals)
                 {
-                    <tr>
-                        <td><strong>#@r.ReservationId</strong></td>
-                        <td>
-                            <strong>@r.GuestName</strong>
-                            <span class="table-sub">@r.GuestContact</span>
-                        </td>
-                        <td>
-                            <strong>Room @r.RoomNumber</strong>
-                            <span class="table-sub">@r.RoomTypeName</span>
-                        </td>
-                        <td>@Format.Date(IsDepartures ? r.CheckOutDate : r.CheckInDate)</td>
-                        <td class="num">@r.Nights</td>
-                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Max(0m, r.Balance))</td>
-                        <td><StatusBadge Status="@r.Status" /></td>
-                        <td class="actions-col">
-                            <div class="table-actions">
-                                @if (!IsDepartures && r.Status == ReservationStatuses.Confirmed && Today >= r.CheckInDate)
+                    <div class="arrivals-attention-item">
+                        <div>
+                            <strong>@r.GuestName</strong> · Room @r.RoomNumber · Overdue arrival (was @Format.Date(r.CheckInDate))
+                        </div>
+                        <div class="arrival-actions">
+                            <form method="post"
+                                  @formname="@($"overdue-checkin-{r.ReservationId}")"
+                                  @onsubmit="() => HandleCheckIn(r.ReservationId, r.RoomNumber)">
+                                <AntiforgeryToken />
+                                <button type="submit" class="btn-lime btn-sm">Check in</button>
+                            </form>
+                            <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.ReservationId">View</a>
+                        </div>
+                    </div>
+                }
+                @foreach (var r in _overdueDepartures)
+                {
+                    <div class="arrivals-attention-item">
+                        <div>
+                            <strong>@r.GuestName</strong> · Room @r.RoomNumber · Overdue departure (was @Format.Date(r.CheckOutDate))
+                            @if (r.Balance > 0m)
+                            {
+                                <span class="arrival-balance-due"> · Due @Format.Money(r.Balance)</span>
+                            }
+                        </div>
+                        <div class="arrival-actions">
+                            @if (r.Balance > 0m)
+                            {
+                                <a class="btn-lime btn-sm" href="/frontdesk/reservations/@r.ReservationId?modal=payment">Record payment</a>
+                            }
+                            else
+                            {
+                                <form method="post"
+                                      @formname="@($"overdue-checkout-{r.ReservationId}")"
+                                      @onsubmit="() => HandleCheckOut(r.ReservationId, r.RoomNumber)">
+                                    <AntiforgeryToken />
+                                    <button type="submit" class="btn-ink btn-sm">Check out</button>
+                                </form>
+                            }
+                            <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.ReservationId">View</a>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+
+    <div class="arrivals-tabs-row">
+        <ChipGroup Label="Arrivals or departures">
+            <FilterChip Text="@($"Arrivals ({_arrivalsPendingAction.Count})")"
+                        Href="@BuildUrl(SelectedDate, "arrivals", ShowCompleted)"
+                        Active="@(!IsDepartures)" />
+            <FilterChip Text="@($"Departures ({_departuresPendingAction.Count})")"
+                        Href="@BuildUrl(SelectedDate, "departures", ShowCompleted)"
+                        Active="@IsDepartures" />
+        </ChipGroup>
+    </div>
+
+    @if (VisibleRows.Count == 0)
+    {
+        <EmptyState IconName="arrivals"
+                    Title="@(IsDepartures ? "No departures to handle" : "No arrivals to handle")"
+                    Text="@(IsDepartures ? "All scheduled check-outs for this date are clear." : "No confirmed arrivals are waiting on this date.")" />
+    }
+    else
+    {
+        <div class="arrivals-list">
+            @foreach (var r in VisibleRows)
+            {
+                bool isCompleted = IsDepartures
+                    ? r.Status == ReservationStatuses.CheckedOut
+                    : r.Status == ReservationStatuses.CheckedIn;
+
+                <article class="arrival-row @(isCompleted ? "is-completed" : "")">
+                    <div class="arrival-main">
+                        <div class="arrival-title-line">
+                            <span class="arrival-guest">@r.GuestName</span>
+                            <span class="arrival-room-tag">Room @r.RoomNumber</span>
+                            <span style="font-size:0.875rem;color:var(--color-muted);">@r.RoomTypeName</span>
+                            <StatusBadge Status="@r.Status" />
+                        </div>
+                        <div class="arrival-meta">
+                            <span>@r.Nights @(r.Nights == 1 ? "night" : "nights") · @r.NumGuests @(r.NumGuests == 1 ? "guest" : "guests")</span>
+                            <span>@r.GuestContact</span>
+                            @if (r.Balance > 0m)
+                            {
+                                <span class="arrival-balance-due">Balance due: @Format.Money(r.Balance)</span>
+                            }
+                            else
+                            {
+                                <span class="arrival-balance-paid">Paid in full</span>
+                            }
+                            @if (!IsDepartures && !isCompleted && r.RoomStatus != RoomStatuses.Vacant)
+                            {
+                                <span class="arrival-balance-due">Room is @r.RoomStatus</span>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="arrival-actions">
+                        @if (!isCompleted)
+                        {
+                            @if (!IsDepartures)
+                            {
+                                @if (Today >= r.CheckInDate)
                                 {
                                     <form method="post"
                                           @formname="@($"checkin-{r.ReservationId}")"
@@ -78,55 +170,150 @@ else
                                         <button type="submit" class="btn-lime btn-sm">Check in</button>
                                     </form>
                                 }
-                                else if (IsDepartures && r.Status == ReservationStatuses.CheckedIn)
+                                else
                                 {
-                                    <a class="btn-lime btn-sm" href="/frontdesk/reservations/@r.ReservationId?modal=checkout">Check out</a>
+                                    <span style="font-size:0.8125rem;color:var(--color-muted);">Scheduled</span>
                                 }
-                                <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.ReservationId">View</a>
-                            </div>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+                            }
+                            else
+                            {
+                                @if (r.Balance > 0m)
+                                {
+                                    <a class="btn-lime btn-sm" href="/frontdesk/reservations/@r.ReservationId?modal=payment">Record payment</a>
+                                }
+                                else
+                                {
+                                    <form method="post"
+                                          @formname="@($"checkout-{r.ReservationId}")"
+                                          @onsubmit="() => HandleCheckOut(r.ReservationId, r.RoomNumber)">
+                                        <AntiforgeryToken />
+                                        <button type="submit" class="btn-ink btn-sm">Check out</button>
+                                    </form>
+                                }
+                            }
+                        }
+                        <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.ReservationId">View</a>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+
+    @if (!IsDepartures && _pendingArrivalsCount > 0)
+    {
+        <p class="arrivals-pending-note">
+            @_pendingArrivalsCount unconfirmed (@ReservationStatuses.Pending) @(_pendingArrivalsCount == 1 ? "arrival" : "arrivals") for this date —
+            <a href="/frontdesk/reservations?status=Pending">review in Reservations</a>.
+        </p>
+    }
+
+    @if (CompletedCount > 0)
+    {
+        <div class="arrivals-completed-bar">
+            @if (ShowCompleted)
+            {
+                <a class="btn-outline btn-sm" href="@BuildUrl(SelectedDate, ActiveTab, false)">Hide completed (@CompletedCount)</a>
+            }
+            else
+            {
+                <a class="btn-outline btn-sm" href="@BuildUrl(SelectedDate, ActiveTab, true)">Show @CompletedCount completed</a>
+            }
+        </div>
+    }
 }
 
 @code {
     [CascadingParameter] public HttpContext? HttpContext { get; set; }
 
+    [SupplyParameterFromQuery(Name = "date")] public string? DateParam { get; set; }
     [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
-    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
-    [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
+    [SupplyParameterFromQuery(Name = "completed")] public string? CompletedParam { get; set; }
 
-    private IReadOnlyList<ReservationRowDto> _rows = [];
+    private IReadOnlyList<ReservationRowDto> _allArrivals = [];
+    private IReadOnlyList<ReservationRowDto> _allDepartures = [];
+    private IReadOnlyList<ReservationRowDto> _arrivalsPendingAction = [];
+    private IReadOnlyList<ReservationRowDto> _departuresPendingAction = [];
+    private IReadOnlyList<ReservationRowDto> _overdueArrivals = [];
+    private IReadOnlyList<ReservationRowDto> _overdueDepartures = [];
+    private int _pendingArrivalsCount;
     private string? _loadError;
+    private string _resolvedTab = "arrivals";
 
     private DateOnly Today => HotelTime.Today(Clock);
-    private bool IsDepartures => string.Equals(Tab, "departures", StringComparison.OrdinalIgnoreCase);
-    private string ActiveTab => IsDepartures ? "departures" : "arrivals";
+    private DateOnly SelectedDate => DateOnly.TryParse(DateParam, out var d) ? d : Today;
+    private bool ShowCompleted => CompletedParam == "1" || string.Equals(CompletedParam, "true", StringComparison.OrdinalIgnoreCase);
+    private bool IsDepartures => _resolvedTab == "departures";
+    private string ActiveTab => _resolvedTab;
 
-    private DateOnly FromDate => DateOnly.TryParse(From, out var d) ? d : Today.AddDays(-1);
-    private DateOnly ToDate => DateOnly.TryParse(To, out var d) ? d : Today.AddDays(5);
+    private string DateHeading => SelectedDate == Today
+        ? $"Today · {Format.Date(SelectedDate)}"
+        : Format.Date(SelectedDate);
 
-    private IReadOnlyList<TabItem> ViewTabs => new[]
+    private IReadOnlyList<ReservationRowDto> VisibleRows => IsDepartures
+        ? (ShowCompleted ? _allDepartures : _departuresPendingAction)
+        : (ShowCompleted ? _allArrivals : _arrivalsPendingAction);
+
+    private int CompletedCount => IsDepartures
+        ? _allDepartures.Count - _departuresPendingAction.Count
+        : _allArrivals.Count - _arrivalsPendingAction.Count;
+
+    protected override async Task OnParametersSetAsync()
     {
-        new TabItem("arrivals", "Arrivals", $"/frontdesk/arrivals?tab=arrivals&from={Format.DateIso(FromDate)}&to={Format.DateIso(ToDate)}"),
-        new TabItem("departures", "Departures", $"/frontdesk/arrivals?tab=departures&from={Format.DateIso(FromDate)}&to={Format.DateIso(ToDate)}")
-    };
+        var arrTask = StaySvc.GetArrivalsAsync(SelectedDate, includeCompleted: true);
+        var depTask = StaySvc.GetDeparturesAsync(SelectedDate, includeCompleted: true);
+        var pendingTask = StaySvc.CountPendingArrivalsAsync(SelectedDate);
 
-    protected override async Task OnInitializedAsync()
-    {
-        var result = IsDepartures
-            ? await StaySvc.GetDeparturesAsync(FromDate, ToDate)
-            : await StaySvc.GetArrivalsAsync(FromDate, ToDate);
-
-        if (!result.Success)
+        if (SelectedDate == Today)
         {
-            _loadError = result.Error;
+            var overArrTask = StaySvc.GetOverdueArrivalsAsync(Today);
+            var overDepTask = StaySvc.GetOverdueDeparturesAsync(Today);
+            await Task.WhenAll(arrTask, depTask, pendingTask, overArrTask, overDepTask);
+
+            if (overArrTask.Result.Success && overArrTask.Result.Value is not null)
+                _overdueArrivals = overArrTask.Result.Value;
+            if (overDepTask.Result.Success && overDepTask.Result.Value is not null)
+                _overdueDepartures = overDepTask.Result.Value;
+        }
+        else
+        {
+            await Task.WhenAll(arrTask, depTask, pendingTask);
+            _overdueArrivals = [];
+            _overdueDepartures = [];
+        }
+
+        if (!arrTask.Result.Success)
+        {
+            _loadError = arrTask.Result.Error;
             return;
         }
-        _rows = result.Value!;
+        if (!depTask.Result.Success)
+        {
+            _loadError = depTask.Result.Error;
+            return;
+        }
+
+        _allArrivals = arrTask.Result.Value!;
+        _allDepartures = depTask.Result.Value!;
+        _arrivalsPendingAction = _allArrivals.Where(r => r.Status == ReservationStatuses.Confirmed).ToList();
+        _departuresPendingAction = _allDepartures.Where(r => r.Status == ReservationStatuses.CheckedIn).ToList();
+        _pendingArrivalsCount = pendingTask.Result.Success ? pendingTask.Result.Value : 0;
+
+        if (string.Equals(Tab, "departures", StringComparison.OrdinalIgnoreCase))
+            _resolvedTab = "departures";
+        else if (string.Equals(Tab, "arrivals", StringComparison.OrdinalIgnoreCase))
+            _resolvedTab = "arrivals";
+        else
+            _resolvedTab = _arrivalsPendingAction.Count == 0 && _departuresPendingAction.Count > 0
+                ? "departures"
+                : "arrivals";
+    }
+
+    private string BuildUrl(DateOnly date, string tab, bool showCompleted)
+    {
+        string url = $"/frontdesk/arrivals?date={Format.DateIso(date)}&tab={tab}";
+        if (showCompleted)
+            url += "&completed=1";
+        return url;
     }
 
     private async Task HandleCheckIn(long reservationId, string roomNumber)
@@ -139,6 +326,19 @@ else
             else
                 FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not check in.");
         }
-        Nav.NavigateTo($"/frontdesk/arrivals?tab={ActiveTab}&from={Format.DateIso(FromDate)}&to={Format.DateIso(ToDate)}");
+        Nav.NavigateTo(BuildUrl(SelectedDate, ActiveTab, ShowCompleted));
+    }
+
+    private async Task HandleCheckOut(long reservationId, string roomNumber)
+    {
+        var result = await StaySvc.CheckOutAsync(reservationId);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", $"Room {roomNumber} checked out.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not check out.");
+        }
+        Nav.NavigateTo(BuildUrl(SelectedDate, ActiveTab, ShowCompleted));
     }
 }

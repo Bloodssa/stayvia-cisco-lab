@@ -1,67 +1,72 @@
-<footer class="site-footer">
+<footer class="site-footer @(Compact ? "site-footer-compact" : null)">
     <div class="container">
-        <div class="footer-grid">
-            <div class="footer-brand">
-                <a href="/" class="auth-brand" aria-label="Stayvia home">
-                    <svg viewBox="40 33 100 134" role="img" aria-hidden="true">
-                        <path d="M45 163 V83 A45 45 0 0 1 135 83 V163 Z" fill="#171717" />
-                        <path d="M70 159 C70 138 110 142 110 114" fill="none" stroke="#C8E61A" stroke-width="8" stroke-linecap="round" />
-                        <circle cx="110" cy="92" r="9" fill="#C8E61A" />
-                    </svg>
-                    <span>Stayvia</span>
-                </a>
-                <p>@HotelInfo.Tagline</p>
-            </div>
+        @if (!Compact)
+        {
+            <div class="footer-grid">
+                <div class="footer-brand">
+                    <a href="/" class="auth-brand" aria-label="Stayvia home">
+                        <svg viewBox="40 33 100 134" role="img" aria-hidden="true">
+                            <path d="M45 163 V83 A45 45 0 0 1 135 83 V163 Z" fill="#171717" />
+                            <path d="M70 159 C70 138 110 142 110 114" fill="none" stroke="#C8E61A" stroke-width="8" stroke-linecap="round" />
+                            <circle cx="110" cy="92" r="9" fill="#C8E61A" />
+                        </svg>
+                        <span>Stayvia</span>
+                    </a>
+                    <p>@HotelInfo.Tagline</p>
+                </div>
 
-            <div class="footer-col">
-                <h3>Explore</h3>
-                <ul class="footer-links">
-                    <li><a href="/">Home</a></li>
-                    <li><a href="/rooms">Rooms</a></li>
-                    <li><a href="/#offers">Seasonal Offers</a></li>
-                    <li><a href="/#amenities">Amenities</a></li>
-                    <li><a href="/#about">About Us</a></li>
-                    <li><a href="/#contact">Contact Us</a></li>
-                </ul>
-            </div>
+                <div class="footer-col">
+                    <h3>Explore</h3>
+                    <ul class="footer-links">
+                        <li><a href="/">Home</a></li>
+                        <li><a href="/rooms">Rooms</a></li>
+                        <li><a href="/#offers">Seasonal Offers</a></li>
+                        <li><a href="/#amenities">Amenities</a></li>
+                        <li><a href="/#about">About Us</a></li>
+                        <li><a href="/#contact">Contact Us</a></li>
+                    </ul>
+                </div>
 
-            <div class="footer-col">
-                <h3>Policies</h3>
-                <ul class="footer-links">
-                    <li><a href="/#contact">Check-in @HotelInfo.CheckInTime · Check-out @HotelInfo.CheckOutTime</a></li>
-                    <li><a href="/#offers">Seasonal &amp; weekend pricing</a></li>
-                    <li><a href="/#why-us">Cancellation policy</a></li>
-                    <li><a href="/#contact">Privacy &amp; terms</a></li>
-                </ul>
-            </div>
+                <div class="footer-col">
+                    <h3>Policies</h3>
+                    <ul class="footer-links">
+                        <li><a href="/#contact">Check-in @HotelInfo.CheckInTime · Check-out @HotelInfo.CheckOutTime</a></li>
+                        <li><a href="/#offers">Seasonal &amp; weekend pricing</a></li>
+                        <li><a href="/#why-us">Cancellation policy</a></li>
+                        <li><a href="/#contact">Privacy &amp; terms</a></li>
+                    </ul>
+                </div>
 
-            <div class="footer-col">
-                <h3>Contact</h3>
-                <ul class="footer-links">
-                    <li class="footer-contact-item">
-                        <Icon Name="map-pin" Size="16" />
-                        <span>@HotelInfo.Address</span>
-                    </li>
-                    <li class="footer-contact-item">
-                        <Icon Name="phone" Size="16" />
-                        <a href="tel:@PhoneHref">@HotelInfo.Phone</a>
-                    </li>
-                    <li class="footer-contact-item">
-                        <Icon Name="mail" Size="16" />
-                        <a href="mailto:@HotelInfo.Email">@HotelInfo.Email</a>
-                    </li>
-                </ul>
+                <div class="footer-col">
+                    <h3>Contact</h3>
+                    <ul class="footer-links">
+                        <li class="footer-contact-item">
+                            <Icon Name="map-pin" Size="16" />
+                            <span>@HotelInfo.Address</span>
+                        </li>
+                        <li class="footer-contact-item">
+                            <Icon Name="phone" Size="16" />
+                            <a href="tel:@PhoneHref">@HotelInfo.Phone</a>
+                        </li>
+                        <li class="footer-contact-item">
+                            <Icon Name="mail" Size="16" />
+                            <a href="mailto:@HotelInfo.Email">@HotelInfo.Email</a>
+                        </li>
+                    </ul>
+                </div>
             </div>
-        </div>
+        }
 
         <div class="footer-bottom">
-            <span>&copy; @DateTime.Now.Year @HotelInfo.Name. All rights reserved.</span>
-            <span>Lahug, Cebu City, Philippines</span>
+            <span>&copy; @DateTime.Now.Year @HotelInfo.Name · @HotelInfo.Address</span>
+            <span>Front desk @HotelInfo.Phone · <a href="/">Public site</a></span>
         </div>
     </div>
 </footer>
 
 @code {
+    [Parameter] public bool Compact { get; set; }
+
     private static string PhoneHref => HotelInfo.Phone.Replace(" ", "");
 }
 

@@ -18,5 +18,7 @@ namespace db1.Repositories.Interfaces
 
         Task<IReadOnlyList<UserListItem>> GetAllAsync(bool excludeAdmin);
         Task<bool> UpdateAsync(User user);
+        Task<bool> UpdateProfileAsync(long userId, string fullName, string email, string contactNumber, string address);
+        Task<bool> UpdatePasswordAsync(long userId, string hashedPassword);
     }
 }

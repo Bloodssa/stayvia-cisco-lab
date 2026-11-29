@@ -1,4 +1,5 @@
 using db1.Entities.Dto;
+using db1.Helpers;
 using db1.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -6,9 +7,11 @@ using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
+using QuestPDF.Infrastructure;
 using stayv.Components;
 using stayv.Extensions;
 using stayv.Security;
+using stayv.Services;
 using stayv.UiMock;
 using System.Security.Claims;
 
@@ -60,6 +63,9 @@ builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 
 var app = builder.Build();
+
+// QuestPDF community license (must be set before any PDF is generated)
+QuestPDF.Settings.License = LicenseType.Community;
 
 app.UseStaticFiles();
 
@@ -116,6 +122,118 @@ app.MapGet("/auth/google/callback", async (HttpContext ctx, IAuthService auth) =
 
     return Results.Redirect(AuthClaims.HomeFor(result.Value!));
 });
+
+// ─── Report download endpoints ──────────────────────────────────────────────
+// GET endpoints — no antiforgery needed, auth enforced via RequireAuthorization.
+// ICurrentUser is Scoped/Blazor-only; we check the cookie claim directly here.
+
+static bool IsAdmin(HttpContext ctx)
+    => ctx.User.IsInRole("Admin");
+
+// 1. Revenue
+app.MapGet("/admin/reports/revenue/download", async (
+    string? from, string? to, string? format,
+    ReportExportService svc, HttpContext ctx) =>
+{
+    if (!IsAdmin(ctx)) return Results.Forbid();
+    DateOnly? f = DateOnly.TryParse(from, out var fd) ? fd : null;
+    DateOnly? t = DateOnly.TryParse(to, out var td) ? td : null;
+
+    if (format == "csv")
+    {
+        var bytes = await svc.RevenueAsCsvAsync(f, t);
+        return Results.File(bytes, "text/csv", "revenue.csv");
+    }
+    else
+    {
+        var bytes = await svc.RevenueAsPdfAsync(f, t);
+        return Results.File(bytes, "application/pdf", "revenue.pdf");
+    }
+}).RequireAuthorization();
+
+// 2. Occupancy
+app.MapGet("/admin/reports/occupancy/download", async (
+    string? date, string? format,
+    ReportExportService svc, HttpContext ctx, TimeProvider clock) =>
+{
+    if (!IsAdmin(ctx)) return Results.Forbid();
+    DateOnly d = DateOnly.TryParse(date, out var pd) ? pd : HotelTime.Today(clock);
+
+    if (format == "csv")
+    {
+        var bytes = await svc.OccupancyAsCsvAsync(d);
+        return Results.File(bytes, "text/csv", $"occupancy-{d:yyyy-MM-dd}.csv");
+    }
+    else
+    {
+        var bytes = await svc.OccupancyAsPdfAsync(d);
+        return Results.File(bytes, "application/pdf", $"occupancy-{d:yyyy-MM-dd}.pdf");
+    }
+}).RequireAuthorization();
+
+// 3. Upcoming
+app.MapGet("/admin/reports/upcoming/download", async (
+    string? from, string? to, string? format,
+    ReportExportService svc, HttpContext ctx, TimeProvider clock) =>
+{
+    if (!IsAdmin(ctx)) return Results.Forbid();
+    DateOnly today = HotelTime.Today(clock);
+    DateOnly f = DateOnly.TryParse(from, out var fd) ? fd : today;
+    DateOnly t = DateOnly.TryParse(to, out var td) ? td : today.AddDays(7);
+
+    if (format == "csv")
+    {
+        var bytes = await svc.UpcomingAsCsvAsync(f, t);
+        return Results.File(bytes, "text/csv", "upcoming.csv");
+    }
+    else
+    {
+        var bytes = await svc.UpcomingAsPdfAsync(f, t);
+        return Results.File(bytes, "application/pdf", "upcoming.pdf");
+    }
+}).RequireAuthorization();
+
+// 4. Billing
+app.MapGet("/admin/reports/billing/download", async (
+    long? reservationId, string? format,
+    ReportExportService svc, HttpContext ctx) =>
+{
+    if (!IsAdmin(ctx)) return Results.Forbid();
+    long id = reservationId ?? 0;
+    if (id <= 0) return Results.BadRequest("reservationId is required.");
+
+    if (format == "csv")
+    {
+        var bytes = await svc.BillingAsCsvAsync(id);
+        return Results.File(bytes, "text/csv", $"billing-{id}.csv");
+    }
+    else
+    {
+        var bytes = await svc.BillingAsPdfAsync(id);
+        return Results.File(bytes, "application/pdf", $"billing-{id}.pdf");
+    }
+}).RequireAuthorization();
+
+// 5. Guest history
+app.MapGet("/admin/reports/guest-history/download", async (
+    long? guestId, string? format,
+    ReportExportService svc, HttpContext ctx) =>
+{
+    if (!IsAdmin(ctx)) return Results.Forbid();
+    long id = guestId ?? 0;
+    if (id <= 0) return Results.BadRequest("guestId is required.");
+
+    if (format == "csv")
+    {
+        var bytes = await svc.GuestHistoryAsCsvAsync(id);
+        return Results.File(bytes, "text/csv", $"guest-history-{id}.csv");
+    }
+    else
+    {
+        var bytes = await svc.GuestHistoryAsPdfAsync(id);
+        return Results.File(bytes, "application/pdf", $"guest-history-{id}.pdf");
+    }
+}).RequireAuthorization();
 
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 

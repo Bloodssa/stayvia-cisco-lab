@@ -98,6 +98,13 @@ namespace db1.Services.Implementation
                 if (res.Status is not (ReservationStatuses.Confirmed or ReservationStatuses.CheckedIn))
                     return ServiceResult<long>.Fail("Services can only be requested for confirmed or checked-in stays.");
 
+                if (!staff)
+                {
+                    var existingLines = await _lineRepo.GetByReservationAsync(reservationId);
+                    if (existingLines.Count(l => l.Status == ServiceRequestStatuses.Pending) >= 5)
+                        return ServiceResult<long>.Fail("You already have 5 pending service requests for this stay. Wait for the front desk to review them or cancel one.");
+                }
+
                 var svc = await _serviceRepo.GetByIdAsync(serviceId);
                 if (svc is null)
                     return ServiceResult<long>.Fail("Selected service not found.");

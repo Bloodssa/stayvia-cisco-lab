@@ -10,6 +10,9 @@ namespace db1.Services.Interfaces
         Task<ServiceResult<SeasonalRate>> GetByIdAsync(long id);
         Task<ServiceResult<IReadOnlyList<long>>> CreateAsync(SaveSeasonalRateRequest request);
         Task<ServiceResult<bool>> UpdateAsync(long id, SaveSeasonalRateRequest request);
+        Task<ServiceResult<bool>> DisableAsync(long id, string? reason = null);
+        Task<ServiceResult<bool>> EnableAsync(long id);
+        Task<ServiceResult<bool>> CancelAsync(long id, string? reason = null);
         Task<ServiceResult<bool>> DeleteAsync(long id);
     }
 }

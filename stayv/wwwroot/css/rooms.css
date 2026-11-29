@@ -289,3 +289,118 @@
     }
 }
 
+/* Photo count pill on browse cards */
+.room-photo-count-pill {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--color-overlay);
+    color: var(--color-on-overlay);
+    font-size: 12px;
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Room detail 8/4 layout + sticky BookingCard */
+.room-detail-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+    gap: 28px;
+    align-items: start;
+}
+
+.room-detail-main {
+    min-width: 0;
+}
+
+.room-detail-section {
+    padding: 20px 0;
+    border-top: 1px solid var(--color-border);
+}
+
+.room-detail-section h2 {
+    font-size: 18px;
+    margin-bottom: 12px;
+}
+
+.booking-card-sticky {
+    position: sticky;
+    top: 24px;
+}
+
+.booking-card-price-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.booking-card-price-head strong {
+    font-size: 22px;
+    font-variant-numeric: tabular-nums;
+}
+
+.booking-card-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.booking-nights-list {
+    margin-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+}
+
+.booking-night-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.booking-nights-details {
+    margin-top: 12px;
+}
+
+.booking-nights-details summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+}
+
+.booking-mobile-bar {
+    display: none;
+}
+
+@media (max-width: 1023px) {
+    .room-detail-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .booking-card-sticky {
+        position: static;
+    }
+
+    .booking-mobile-bar {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 74px;
+        z-index: 45;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 16px;
+        background: var(--color-background);
+        border-top: 1px solid var(--color-border);
+    }
+}
+

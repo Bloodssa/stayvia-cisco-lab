@@ -1,0 +1,84 @@
+@using stayv.UiMock
+
+<article class="room-list-card">
+    <div class="room-list-media" style="position: relative;">
+        @if (!string.IsNullOrWhiteSpace(PrimaryImageUrl))
+        {
+            <img src="@PrimaryImageUrl" alt="@TypeName Room @RoomNumber" loading="lazy" />
+        }
+        else
+        {
+            <div class="media-placeholder">
+                <Icon Name="bed" Size="28" />
+                <span>@TypeName · Room @RoomNumber</span>
+            </div>
+        }
+        @if (PhotoCount > 1)
+        {
+            <span class="room-photo-count-pill">@PhotoCount photos</span>
+        }
+    </div>
+
+    <div class="room-list-body">
+        <div>
+            <div class="room-list-head">
+                <div>
+                    <h2>@TypeName</h2>
+                    <p class="subtext">Room @RoomNumber · Floor @Floor</p>
+                </div>
+                <div class="room-list-price">
+                    @if (TotalQuote.HasValue)
+                    {
+                        <strong>@Format.Money(TotalQuote.Value)</strong>
+                        <span class="subtext">@Nights night(s) total</span>
+                    }
+                    else
+                    {
+                        <strong>From @Format.Money(FromRate)</strong>
+                        <span class="subtext">per night</span>
+                    }
+                </div>
+            </div>
+
+            <div class="room-list-facts" style="margin-top: 12px;">
+                <span>Up to @MaxOccupancy guest(s)</span>
+                <span>·</span>
+                <span>@HotelInfo.BedSummary(TypeName)</span>
+                <span>·</span>
+                <span>Wi-Fi, A/C, hot shower</span>
+            </div>
+        </div>
+
+        <div class="room-list-foot">
+            <div>
+                @if (HasSeasonalRate)
+                {
+                    <StatusBadge Status="Upcoming" />
+                    <span class="subtext" style="margin-left: 6px;">@(SeasonName ?? "Seasonal") rates apply</span>
+                }
+                else
+                {
+                    <StatusBadge Status="@Status" />
+                }
+            </div>
+            <a class="btn-lime btn-sm" href="@DetailHref">View room</a>
+        </div>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public string DetailHref { get; set; } = "";
+    [Parameter, EditorRequired] public string TypeName { get; set; } = "";
+    [Parameter, EditorRequired] public string RoomNumber { get; set; } = "";
+    [Parameter] public short Floor { get; set; }
+    [Parameter] public int MaxOccupancy { get; set; }
+    [Parameter] public decimal FromRate { get; set; }
+    [Parameter] public decimal? TotalQuote { get; set; }
+    [Parameter] public int Nights { get; set; }
+    [Parameter] public bool HasSeasonalRate { get; set; }
+    [Parameter] public string? SeasonName { get; set; }
+    [Parameter] public string Status { get; set; } = "Available";
+    [Parameter] public string? PrimaryImageUrl { get; set; }
+    [Parameter] public int PhotoCount { get; set; }
+}
+

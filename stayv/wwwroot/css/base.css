@@ -32,6 +32,13 @@
     --color-rate-discount: #14532d;
     --color-rate-discount-bg: #eef7f0;
     --color-rate-discount-border: #c5e2cc;
+    /* Chart series colors */
+    --chart-1: #171717;
+    --chart-2: #0f2d1c;
+    --chart-3: #6f8f00;
+    --chart-4: #8a8f88;
+    --chart-5: #4f6470;
+    --chart-6: #b08a4e;
     /* Focus: dark green ring */
     --color-focus-border: #0f2d1c;
     --color-focus: rgba(15, 45, 28, 0.18);
@@ -105,4 +112,28 @@ a {
 :focus-visible {
     outline: 2px solid var(--color-focus-border);
     outline-offset: 2px;
+}
+
+/* Blazor FocusOnNavigate focuses headings programmatically; never draw a focus box on headings */
+h1:focus,
+h2:focus,
+h3:focus,
+h4:focus,
+h5:focus,
+h6:focus,
+h1:focus-visible,
+h2:focus-visible,
+h3:focus-visible,
+h4:focus-visible,
+h5:focus-visible,
+h6:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
+/* Tabindex -1 targets (programmatic focus, e.g. FocusOnNavigate, skip links) must never show a ring */
+[tabindex="-1"]:focus,
+[tabindex="-1"]:focus-visible {
+    outline: none;
+    box-shadow: none;
 }

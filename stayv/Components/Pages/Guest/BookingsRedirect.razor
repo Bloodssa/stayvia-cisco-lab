@@ -1,0 +1,14 @@
+@page "/bookings"
+@page "/bookings/{Id:long}"
+@inject NavigationManager Nav
+
+@code {
+    [Parameter] public long? Id { get; set; }
+
+    protected override void OnInitialized()
+    {
+        var target = Id.HasValue ? $"/my/bookings/{Id.Value}" : "/my/bookings";
+        Nav.NavigateTo(target, replace: true);
+    }
+}
+

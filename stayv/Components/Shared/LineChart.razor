@@ -1,0 +1,80 @@
+@using System.Text.Json
+
+<section class="chart-card">
+    <div class="chart-header">
+        <div>
+            <h2 class="chart-title">@Title</h2>
+            @if (!string.IsNullOrWhiteSpace(Subtitle))
+            {
+                <p class="chart-subtitle">@Subtitle</p>
+            }
+        </div>
+        @if (RangeContent is not null)
+        {
+            <div>@RangeContent</div>
+        }
+    </div>
+
+    @if (!HasData)
+    {
+        <EmptyState IconName="chart" Title="@EmptyTitle" Text="@EmptyText" />
+    }
+    else
+    {
+        <div class="chart-kpis">
+            <div>
+                <div class="chart-kpi-label">Total collected</div>
+                <div class="chart-kpi-value" style="font-variant-numeric: tabular-nums;">@Format.Money(TotalCollected)</div>
+            </div>
+            @if (TopSeries is not null)
+            {
+                <div>
+                    <div class="chart-kpi-label">Top room type</div>
+                    <div class="chart-kpi-value">@TopSeries.Name <span style="font-size:0.875rem;font-weight:500;color:var(--color-muted);">(@Format.Money(TopSeriesTotal))</span></div>
+                </div>
+            }
+        </div>
+
+        <div class="chart-canvas-wrap">
+            <canvas data-stayvia-chart="@ChartJson" role="img" aria-label="@AriaSummary"></canvas>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Footnote))
+    {
+        <p class="chart-footnote">@Footnote</p>
+    }
+</section>
+
+@code {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    [Parameter] public string Title { get; set; } = "Revenue by room type";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public IReadOnlyList<string> Labels { get; set; } = [];
+    [Parameter] public IReadOnlyList<ChartSeries> Series { get; set; } = [];
+    [Parameter] public RenderFragment? RangeContent { get; set; }
+    [Parameter] public string? Footnote { get; set; }
+    [Parameter] public string EmptyTitle { get; set; } = "No revenue recorded";
+    [Parameter] public string EmptyText { get; set; } = "Collected payments in this period will appear here.";
+
+    private bool HasData => Labels.Count > 0 && Series.Count > 0 && Series.Any(s => s.Values.Any(v => v > 0m));
+
+    private decimal TotalCollected => Series.Sum(s => s.Values.Sum());
+
+    private ChartSeries? TopSeries => Series
+        .OrderByDescending(s => s.Values.Sum())
+        .FirstOrDefault();
+
+    private decimal TopSeriesTotal => TopSeries?.Values.Sum() ?? 0m;
+
+    private string AriaSummary => TopSeries is null
+        ? Title
+        : $"{Title}. Total collected {Format.Money(TotalCollected)}. Top room type: {TopSeries.Name}.";
+
+    private string ChartJson => JsonSerializer.Serialize(new
+    {
+        labels = Labels,
+        series = Series.Select(s => new { name = s.Name, values = s.Values })
+    }, JsonOptions);
+}

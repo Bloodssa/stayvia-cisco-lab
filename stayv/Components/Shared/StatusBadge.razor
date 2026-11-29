@@ -1,21 +1,47 @@
-<span class="status-badge @ToneClass">@DisplayText</span>
+<span class="status-badge @ToneClass">
+    @if (IsDisabled)
+    {
+        <Icon Name="pause" Size="12" />
+    }
+    <span>@DisplayText</span>
+</span>
 
 @code {
     [Parameter, EditorRequired] public string Status { get; set; } = "";
+    [Parameter] public string? Audience { get; set; }
+    [Parameter] public string? Kind { get; set; }
 
-    private string DisplayText => Status?.Trim() switch
+    private bool IsDisabled => string.Equals(Status?.Trim(), "Disabled", StringComparison.OrdinalIgnoreCase);
+
+    private string DisplayText
     {
-        "CheckedIn" => "Checked in",
-        "CheckedOut" => "Checked out",
-        "Vacant" => "Available",
-        _ => string.IsNullOrWhiteSpace(Status) ? "Unknown" : Status.Trim()
-    };
+        get
+        {
+            if (string.Equals(Audience, "guest", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(Kind, "service", StringComparison.OrdinalIgnoreCase))
+                    return StatusLabels.GuestServiceRequest(Status);
+
+                return StatusLabels.GuestReservation(Status);
+            }
+
+            return Status?.Trim() switch
+            {
+                "CheckedIn" => "Checked in",
+                "CheckedOut" => "Checked out",
+                "Vacant" => "Available",
+                _ => string.IsNullOrWhiteSpace(Status) ? "Unknown" : Status.Trim()
+            };
+        }
+    }
 
     private string ToneClass => Status?.Trim().ToLowerInvariant() switch
     {
         "available" or "vacant" or "confirmed" or "checked-in" or "checkedin" or "approved" or "active" or "paid" => "status-success",
-        "pending" or "maintenance" or "upcoming" or "partial" => "status-warning",
-        "cancelled" or "declined" or "expired" => "status-danger",
+        "upcoming" => "status-outline",
+        "pending" or "maintenance" or "partial" => "status-warning",
+        "disabled" or "ended" or "expired" => "status-muted",
+        "cancelled" or "declined" => "status-danger",
         _ => "status-neutral"
     };
 }

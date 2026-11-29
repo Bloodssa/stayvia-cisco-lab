@@ -1,72 +1,126 @@
 @inject NavigationManager Nav
 
-<nav class="mobile-bottom-nav" aria-label="Quick navigation">
-    <a class="mobile-bottom-item @(IsHome ? "is-active" : null)"
-       href="/"
-       aria-label="Home"
-       aria-current="@(IsHome ? "page" : null)">
-        <Icon Name="home" Size="18" />
-        @if (IsHome)
-        {
-            <span>Home</span>
-        }
-    </a>
+@if (GuestMode)
+{
+    <nav class="mobile-bottom-nav" aria-label="Guest navigation">
+        <a class="mobile-bottom-item @(IsMyStay ? "is-active" : null)"
+           href="/my"
+           aria-label="My stay"
+           aria-current="@(IsMyStay ? "page" : null)">
+            <Icon Name="home" Size="18" />
+            @if (IsMyStay) { <span>My stay</span> }
+        </a>
 
-    <a class="mobile-bottom-item @(IsRooms ? "is-active" : null)"
-       href="/rooms"
-       aria-label="Rooms"
-       aria-current="@(IsRooms ? "page" : null)">
-        <Icon Name="bed" Size="18" />
-        @if (IsRooms)
-        {
-            <span>Rooms</span>
-        }
-    </a>
+        <a class="mobile-bottom-item @(IsRooms ? "is-active" : null)"
+           href="/my/rooms"
+           aria-label="Rooms"
+           aria-current="@(IsRooms ? "page" : null)">
+            <Icon Name="bed" Size="18" />
+            @if (IsRooms) { <span>Rooms</span> }
+        </a>
 
-    <a class="mobile-bottom-item"
-       href="/#offers"
-       aria-label="Seasonal Offers">
-        <Icon Name="tag" Size="18" />
-    </a>
+        <a class="mobile-bottom-item @(IsMyBookings ? "is-active" : null)"
+           href="/my/bookings"
+           aria-label="Bookings"
+           aria-current="@(IsMyBookings ? "page" : null)">
+            <Icon Name="calendar" Size="18" />
+            @if (IsMyBookings) { <span>Bookings</span> }
+        </a>
 
-    <a class="mobile-bottom-item"
-       href="/#contact"
-       aria-label="Contact Us">
-        <Icon Name="map-pin" Size="18" />
-    </a>
+        <a class="mobile-bottom-item @(IsMyServices ? "is-active" : null)"
+           href="/my/services"
+           aria-label="Services"
+           aria-current="@(IsMyServices ? "page" : null)">
+            <Icon Name="concierge" Size="18" />
+            @if (IsMyServices) { <span>Services</span> }
+        </a>
 
-    <AuthorizeView Roles="@($"{UserRoles.Admin},{UserRoles.FrontDesk}")" Context="staff">
-        <Authorized>
-            <a class="mobile-bottom-item"
-               href="@(staff.User.IsInRole(UserRoles.Admin) ? "/admin" : "/frontdesk")"
-               aria-label="Staff Dashboard">
-                <Icon Name="grid" Size="18" />
-            </a>
-        </Authorized>
-        <NotAuthorized>
-            <AuthorizeView Context="guest">
-                <Authorized>
-                    <a class="mobile-bottom-item"
-                       href="/rooms"
-                       aria-label="Account">
-                        <Icon Name="users" Size="18" />
-                    </a>
-                </Authorized>
-                <NotAuthorized>
-                    <a class="mobile-bottom-item"
-                       href="/login"
-                       aria-label="Log in">
-                        <Icon Name="key" Size="18" />
-                    </a>
-                </NotAuthorized>
-            </AuthorizeView>
-        </NotAuthorized>
-    </AuthorizeView>
-</nav>
+        <a class="mobile-bottom-item @(IsMyProfile ? "is-active" : null)"
+           href="/my/profile"
+           aria-label="Profile"
+           aria-current="@(IsMyProfile ? "page" : null)">
+            <Icon Name="users" Size="18" />
+            @if (IsMyProfile) { <span>Profile</span> }
+        </a>
+    </nav>
+}
+else
+{
+    <nav class="mobile-bottom-nav" aria-label="Quick navigation">
+        <a class="mobile-bottom-item @(IsHome ? "is-active" : null)"
+           href="/"
+           aria-label="Home"
+           aria-current="@(IsHome ? "page" : null)">
+            <Icon Name="home" Size="18" />
+            @if (IsHome)
+            {
+                <span>Home</span>
+            }
+        </a>
 
-@code {
-    private string RelativePath => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
-    private bool IsHome => string.IsNullOrEmpty(RelativePath);
-    private bool IsRooms => RelativePath.StartsWith("rooms", StringComparison.OrdinalIgnoreCase);
+        <a class="mobile-bottom-item @(IsRooms ? "is-active" : null)"
+           href="/rooms"
+           aria-label="Rooms"
+           aria-current="@(IsRooms ? "page" : null)">
+            <Icon Name="bed" Size="18" />
+            @if (IsRooms)
+            {
+                <span>Rooms</span>
+            }
+        </a>
+
+        <a class="mobile-bottom-item"
+           href="/#offers"
+           aria-label="Seasonal Offers">
+            <Icon Name="tag" Size="18" />
+        </a>
+
+        <a class="mobile-bottom-item"
+           href="/#contact"
+           aria-label="Contact Us">
+            <Icon Name="map-pin" Size="18" />
+        </a>
+
+        <AuthorizeView Roles="@($"{UserRoles.Admin},{UserRoles.FrontDesk}")" Context="staff">
+            <Authorized>
+                <a class="mobile-bottom-item"
+                   href="@(staff.User.IsInRole(UserRoles.Admin) ? "/admin" : "/frontdesk")"
+                   aria-label="Staff Dashboard">
+                    <Icon Name="grid" Size="18" />
+                </a>
+            </Authorized>
+            <NotAuthorized>
+                <AuthorizeView Context="guest">
+                    <Authorized>
+                        <a class="mobile-bottom-item"
+                           href="/my"
+                           aria-label="My stay">
+                            <Icon Name="users" Size="18" />
+                        </a>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a class="mobile-bottom-item"
+                           href="/login"
+                           aria-label="Log in">
+                            <Icon Name="key" Size="18" />
+                        </a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </NotAuthorized>
+        </AuthorizeView>
+    </nav>
 }
 
+@code {
+    [Parameter] public bool GuestMode { get; set; }
+
+    private string RelativePath => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+    private bool IsHome => string.IsNullOrEmpty(RelativePath);
+    private bool IsRooms => RelativePath.StartsWith("rooms", StringComparison.OrdinalIgnoreCase)
+                         || RelativePath.StartsWith("my/rooms", StringComparison.OrdinalIgnoreCase);
+
+    private bool IsMyStay => string.Equals(RelativePath, "my", StringComparison.OrdinalIgnoreCase);
+    private bool IsMyBookings => RelativePath.StartsWith("my/bookings", StringComparison.OrdinalIgnoreCase);
+    private bool IsMyServices => RelativePath.StartsWith("my/services", StringComparison.OrdinalIgnoreCase);
+    private bool IsMyProfile => RelativePath.StartsWith("my/profile", StringComparison.OrdinalIgnoreCase);
+}

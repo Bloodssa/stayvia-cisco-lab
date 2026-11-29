@@ -2,6 +2,7 @@ using System.Globalization;
 using db1.Entities;
 using db1.Entities.Dto;
 using db1.Entities.Enums;
+using db1.Helpers;
 using db1.Repositories.Interfaces;
 using db1.Services.Interfaces;
 using Microsoft.Data.SqlClient;
@@ -32,7 +33,7 @@ namespace db1.Services.Implementation
         {
             try
             {
-                var today = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+                var today = HotelTime.Today(_timeProvider);
                 var list = await _seasonalRepo.GetAllAsync(roomTypeId, today);
                 return ServiceResult<IReadOnlyList<SeasonalRateListItem>>.Ok(list);
             }
@@ -70,7 +71,7 @@ namespace db1.Services.Implementation
             if (validationError is not null)
                 return ServiceResult<IReadOnlyList<long>>.Fail(validationError);
 
-            var today = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
+            var today = HotelTime.Today(_timeProvider);
             if (request.EndDate < today)
                 return ServiceResult<IReadOnlyList<long>>.Fail("This season has already ended.");
 
@@ -145,13 +146,25 @@ namespace db1.Services.Implementation
                 if (existing is null)
                     return ServiceResult<bool>.Fail("Seasonal rate not found.");
 
+                var today = HotelTime.Today(_timeProvider);
+                string currentStatus = SeasonStatus.Compute(existing.Status, existing.StartDate, existing.EndDate, today);
+                if (currentStatus == SeasonStatus.Cancelled)
+                    return ServiceResult<bool>.Fail("Cancelled seasonal rates cannot be edited.");
+                if (currentStatus == SeasonStatus.Ended)
+                    return ServiceResult<bool>.Fail("Ended seasonal rates cannot be edited.");
+                if (request.EndDate < today)
+                    return ServiceResult<bool>.Fail("End date cannot be in the past.");
+
                 var roomType = await _roomTypeRepo.GetByIdAsync(rtId);
                 if (roomType is null)
                     return ServiceResult<bool>.Fail("Please choose a valid room type.");
 
-                var overlaps = await _seasonalRepo.FindOverlapsAsync(rtId, request.StartDate, request.EndDate, id);
-                if (overlaps.Count > 0)
-                    return ServiceResult<bool>.Fail(FormatOverlapError(overlaps[0], roomType.Name));
+                if (existing.Status == SeasonalRateStatuses.Scheduled)
+                {
+                    var overlaps = await _seasonalRepo.FindOverlapsAsync(rtId, request.StartDate, request.EndDate, id);
+                    if (overlaps.Count > 0)
+                        return ServiceResult<bool>.Fail(FormatOverlapError(overlaps[0], roomType.Name));
+                }
 
                 var updated = await _seasonalRepo.UpdateAsync(new SeasonalRate
                 {
@@ -177,6 +190,119 @@ namespace db1.Services.Implementation
             }
         }
 
+        public async Task<ServiceResult<bool>> DisableAsync(long id, string? reason = null)
+        {
+            if (!IsAdmin())
+                return ServiceResult<bool>.Fail("Only administrators can manage seasonal rates.");
+
+            if (id <= 0)
+                return ServiceResult<bool>.Fail("Seasonal rate not found.");
+
+            string? trimmedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+            if (trimmedReason is not null && trimmedReason.Length > 255)
+                return ServiceResult<bool>.Fail("Reason must be 255 characters or fewer.");
+
+            try
+            {
+                var existing = await _seasonalRepo.GetByIdAsync(id);
+                if (existing is null)
+                    return ServiceResult<bool>.Fail("Seasonal rate not found.");
+
+                var today = HotelTime.Today(_timeProvider);
+                string currentStatus = SeasonStatus.Compute(existing.Status, existing.StartDate, existing.EndDate, today);
+                if (currentStatus == SeasonStatus.Cancelled)
+                    return ServiceResult<bool>.Fail("Cancelled seasonal rates cannot be disabled.");
+                if (currentStatus == SeasonStatus.Disabled)
+                    return ServiceResult<bool>.Fail("This seasonal rate is already disabled.");
+                if (currentStatus == SeasonStatus.Ended)
+                    return ServiceResult<bool>.Fail("Ended seasonal rates cannot be disabled.");
+
+                bool updated = await _seasonalRepo.UpdateStatusAsync(id, SeasonalRateStatuses.Disabled, HotelTime.Now(_timeProvider), trimmedReason);
+                return updated
+                    ? ServiceResult<bool>.Ok(true)
+                    : ServiceResult<bool>.Fail("Seasonal rate not found.");
+            }
+            catch
+            {
+                return ServiceResult<bool>.Fail("Unable to disable the seasonal rate right now. Please try again.");
+            }
+        }
+
+        public async Task<ServiceResult<bool>> EnableAsync(long id)
+        {
+            if (!IsAdmin())
+                return ServiceResult<bool>.Fail("Only administrators can manage seasonal rates.");
+
+            if (id <= 0)
+                return ServiceResult<bool>.Fail("Seasonal rate not found.");
+
+            try
+            {
+                var existing = await _seasonalRepo.GetByIdAsync(id);
+                if (existing is null)
+                    return ServiceResult<bool>.Fail("Seasonal rate not found.");
+
+                if (existing.Status != SeasonalRateStatuses.Disabled)
+                    return ServiceResult<bool>.Fail("Only disabled seasonal rates can be enabled.");
+
+                var today = HotelTime.Today(_timeProvider);
+                if (existing.EndDate < today)
+                    return ServiceResult<bool>.Fail("This seasonal rate has already ended and cannot be re-enabled.");
+
+                var overlaps = await _seasonalRepo.FindOverlapsAsync(existing.RoomTypeId, existing.StartDate, existing.EndDate, id);
+                if (overlaps.Count > 0)
+                {
+                    var rt = await _roomTypeRepo.GetByIdAsync(existing.RoomTypeId);
+                    return ServiceResult<bool>.Fail(FormatOverlapError(overlaps[0], rt?.Name ?? "this room type"));
+                }
+
+                bool updated = await _seasonalRepo.UpdateStatusAsync(id, SeasonalRateStatuses.Scheduled, HotelTime.Now(_timeProvider), null);
+                return updated
+                    ? ServiceResult<bool>.Ok(true)
+                    : ServiceResult<bool>.Fail("Seasonal rate not found.");
+            }
+            catch
+            {
+                return ServiceResult<bool>.Fail("Unable to enable the seasonal rate right now. Please try again.");
+            }
+        }
+
+        public async Task<ServiceResult<bool>> CancelAsync(long id, string? reason = null)
+        {
+            if (!IsAdmin())
+                return ServiceResult<bool>.Fail("Only administrators can manage seasonal rates.");
+
+            if (id <= 0)
+                return ServiceResult<bool>.Fail("Seasonal rate not found.");
+
+            string? trimmedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+            if (trimmedReason is not null && trimmedReason.Length > 255)
+                return ServiceResult<bool>.Fail("Reason must be 255 characters or fewer.");
+
+            try
+            {
+                var existing = await _seasonalRepo.GetByIdAsync(id);
+                if (existing is null)
+                    return ServiceResult<bool>.Fail("Seasonal rate not found.");
+
+                var today = HotelTime.Today(_timeProvider);
+                string currentStatus = SeasonStatus.Compute(existing.Status, existing.StartDate, existing.EndDate, today);
+                if (currentStatus == SeasonStatus.Cancelled)
+                    return ServiceResult<bool>.Fail("This seasonal rate is already cancelled.");
+                if (currentStatus == SeasonStatus.Ended)
+                    return ServiceResult<bool>.Fail("Ended seasonal rates cannot be cancelled.");
+
+                bool updated = await _seasonalRepo.UpdateStatusAsync(id, SeasonalRateStatuses.Cancelled, HotelTime.Now(_timeProvider), trimmedReason);
+                return updated
+                    ? ServiceResult<bool>.Ok(true)
+                    : ServiceResult<bool>.Fail("Seasonal rate not found.");
+            }
+            catch
+            {
+                return ServiceResult<bool>.Fail("Unable to cancel the seasonal rate right now. Please try again.");
+            }
+        }
+
         public async Task<ServiceResult<bool>> DeleteAsync(long id)
         {
             if (!IsAdmin())
@@ -187,6 +313,17 @@ namespace db1.Services.Implementation
 
             try
             {
+                var existing = await _seasonalRepo.GetByIdAsync(id);
+                if (existing is null)
+                    return ServiceResult<bool>.Fail("Seasonal rate not found.");
+
+                if (existing.Status == SeasonalRateStatuses.Cancelled)
+                    return ServiceResult<bool>.Fail("Cancelled seasonal rates are kept for history and cannot be deleted.");
+
+                var today = HotelTime.Today(_timeProvider);
+                if (existing.StartDate <= today)
+                    return ServiceResult<bool>.Fail("Only upcoming or not-yet-started seasonal rates can be deleted.");
+
                 bool deleted = await _seasonalRepo.DeleteAsync(id);
                 return deleted
                     ? ServiceResult<bool>.Ok(true)

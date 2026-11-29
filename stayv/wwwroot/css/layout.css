@@ -109,3 +109,36 @@
     .nav-item.active .nav-icon {
         background: var(--color-accent);
     }
+
+/* ---------- Full-height page shell (footer always at bottom) ---------- */
+.page-shell {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+}
+
+.page-main {
+    flex: 1 0 auto;
+}
+
+.site-footer {
+    flex-shrink: 0;
+}
+
+.auth-shell-main {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.auth-shell-main .auth-page {
+    min-height: 0;
+    flex: 1 0 auto;
+}
+
+@media (max-width: 767px) {
+    .page-shell-bottom-nav {
+        padding-bottom: 84px;
+    }
+}

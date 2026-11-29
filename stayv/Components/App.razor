@@ -33,6 +33,12 @@
     <link rel="stylesheet" href="@Assets["css/uploads.css"]" />
     <link rel="stylesheet" href="@Assets["css/room-form.css"]" />
     <link rel="stylesheet" href="@Assets["css/segmented.css"]" />
+    <link rel="stylesheet" href="@Assets["css/arrivals.css"]" />
+    <link rel="stylesheet" href="@Assets["css/charts.css"]" />
+    <link rel="stylesheet" href="@Assets["css/guest-layout.css"]" />
+    <link rel="stylesheet" href="@Assets["css/guest.css"]" />
+    <link rel="stylesheet" href="@Assets["css/gallery.css"]" />
+    <link rel="stylesheet" href="@Assets["css/print.css"]" media="print" />
     <link rel="stylesheet" href="@Assets["css/blazor.css"]" />
     <link rel="stylesheet" href="@Assets["stayv.styles.css"]" />
     <ImportMap />
@@ -43,8 +49,11 @@
 <body>
     <Routes />
     <script src="_framework/blazor.web.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script src="js/revenue-chart.js"></script>
     <script src="js/image-preview.js"></script>
     <script src="js/seasonal-rate-preview.js"></script>
+    <script src="js/gallery-keys.js"></script>
     <script>
             Blazor.addEventListener('enhancedload', () => {
                 document.querySelectorAll('.nav-toggle').forEach(t => t.checked = false);

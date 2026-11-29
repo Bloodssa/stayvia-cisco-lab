@@ -1,0 +1,100 @@
+@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Routing
+@using db1.Entities.Enums
+@using stayv.UiMock
+
+<div class="page-shell page-shell-bottom-nav guest-shell">
+<header class="public-topbar guest-topbar">
+    <nav class="container public-topbar-inner" aria-label="Primary">
+        <a href="/my" class="auth-brand" aria-label="Stayvia My stay">
+            <svg viewBox="40 33 100 134" role="img" aria-hidden="true">
+                <path d="M45 163 V83 A45 45 0 0 1 135 83 V163 Z" fill="#171717" />
+                <path d="M70 159 C70 138 110 142 110 114" fill="none" stroke="#C8E61A" stroke-width="8" stroke-linecap="round" />
+                <circle cx="110" cy="92" r="9" fill="#C8E61A" />
+            </svg>
+            <span>Stayvia</span>
+        </a>
+
+        <div class="guest-topbar-right">
+            <a class="btn-lime btn-sm guest-book-btn" href="/my/rooms">Book a room</a>
+
+            <AuthorizeView>
+                <Authorized>
+                    @{
+                        var fullName = context.User.FindFirst("full_name")?.Value ?? context.User.Identity?.Name ?? "Guest";
+                        var initials = Format.Initials(fullName);
+                    }
+                    <details class="guest-account-menu">
+                        <summary class="guest-avatar-btn" aria-label="Account menu for @fullName">
+                            <span class="guest-avatar">@initials</span>
+                            <span class="guest-avatar-name">@fullName</span>
+                            <Icon Name="chevron-down" Size="14" />
+                        </summary>
+                        <div class="guest-account-dropdown">
+                            <div class="guest-account-head">
+                                <strong>@fullName</strong>
+                                <span>Guest account</span>
+                            </div>
+                            <a href="/my">My stay</a>
+                            <a href="/my/rooms">Rooms</a>
+                            <a href="/my/profile">Profile</a>
+                            <div class="guest-account-divider"></div>
+                            <form method="post" action="/auth/logout" data-enhance="false">
+                                <button type="submit" class="guest-logout-item">
+                                    <Icon Name="logout" Size="15" />
+                                    <span>Log out</span>
+                                </button>
+                            </form>
+                        </div>
+                    </details>
+                </Authorized>
+            </AuthorizeView>
+        </div>
+    </nav>
+
+    <div class="guest-subnav-wrap">
+        <nav class="container guest-subnav" aria-label="Guest portal">
+            <NavLink class="guest-subnav-link" href="/my" Match="NavLinkMatch.All">My stay</NavLink>
+            <NavLink class="guest-subnav-link" href="/my/rooms">Rooms</NavLink>
+            <NavLink class="guest-subnav-link" href="/my/bookings">Bookings</NavLink>
+            <NavLink class="guest-subnav-link" href="/my/services">Services</NavLink>
+            <NavLink class="guest-subnav-link" href="/my/history">History</NavLink>
+            <NavLink class="guest-subnav-link" href="/my/profile">Profile</NavLink>
+        </nav>
+    </div>
+</header>
+
+<main class="public-main guest-main page-main">
+    <div class="container">
+        <Toast />
+        @Body
+    </div>
+</main>
+
+<SiteFooter Compact="true" />
+</div>
+<MobileBottomNav GuestMode="true" />
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss" role="button" aria-label="Dismiss">&#128473;</span>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        if (HttpContext?.User is { Identity.IsAuthenticated: true } u)
+        {
+            if (u.IsInRole(UserRoles.Admin))
+                Nav.NavigateTo("/admin", replace: true);
+            else if (u.IsInRole(UserRoles.FrontDesk))
+                Nav.NavigateTo("/frontdesk", replace: true);
+        }
+    }
+}
+

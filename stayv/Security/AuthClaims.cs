@@ -26,7 +26,13 @@ namespace stayv.Security
         {
             UserRoles.Admin => "/admin",
             UserRoles.FrontDesk => "/frontdesk",
-            _ => "/"
+            _ => "/my"
         };
+
+        public static bool IsSafeLocalUrl(string? url)
+            => !string.IsNullOrWhiteSpace(url)
+               && url.StartsWith('/')
+               && !url.StartsWith("//")
+               && !url.StartsWith("/\\");
     }
 }

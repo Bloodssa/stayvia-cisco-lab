@@ -174,6 +174,39 @@ namespace db1.Repositories.Implementation
             return await cmd.ExecuteNonQueryAsync() > 0;
         }
 
+        public async Task<bool> UpdateProfileAsync(long userId, string fullName, string email, string contactNumber, string address)
+        {
+            const string sql = @"
+                UPDATE users
+                SET full_name      = @fullName,
+                    email          = @email,
+                    contact_number = @contact,
+                    [address]      = @address
+                WHERE user_id = @id;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@id", SqlDbType.BigInt).Value = userId;
+            cmd.Parameters.Add("@fullName", SqlDbType.NVarChar, 100).Value = fullName;
+            cmd.Parameters.Add("@email", SqlDbType.NVarChar, 255).Value = email;
+            cmd.Parameters.Add("@contact", SqlDbType.VarChar, 25).Value = contactNumber;
+            cmd.Parameters.Add("@address", SqlDbType.NVarChar, 255).Value = address;
+
+            return await cmd.ExecuteNonQueryAsync() > 0;
+        }
+
+        public async Task<bool> UpdatePasswordAsync(long userId, string hashedPassword)
+        {
+            const string sql = "UPDATE users SET [password] = @password WHERE user_id = @id;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@id", SqlDbType.BigInt).Value = userId;
+            cmd.Parameters.Add("@password", SqlDbType.VarChar, 100).Value = hashedPassword;
+
+            return await cmd.ExecuteNonQueryAsync() > 0;
+        }
+
         // Helpers
         private async Task<bool> ExistsAsync(string column, SqlDbType type, int size, string value, long? excludeId)
         {

@@ -154,6 +154,81 @@ namespace db1.Services.Implementation
             }
         }
 
+        public async Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetArrivalsAsync(DateOnly date, bool includeCompleted)
+        {
+            if (!IsStaff())
+                return ServiceResult<IReadOnlyList<ReservationRowDto>>.Fail("Only staff members can view arrivals.");
+
+            try
+            {
+                return ServiceResult<IReadOnlyList<ReservationRowDto>>.Ok(await _stayRepo.GetArrivalsAsync(date, includeCompleted));
+            }
+            catch
+            {
+                return ServiceResult<IReadOnlyList<ReservationRowDto>>.Fail("Unable to load arrivals right now.");
+            }
+        }
+
+        public async Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetDeparturesAsync(DateOnly date, bool includeCompleted)
+        {
+            if (!IsStaff())
+                return ServiceResult<IReadOnlyList<ReservationRowDto>>.Fail("Only staff members can view departures.");
+
+            try
+            {
+                return ServiceResult<IReadOnlyList<ReservationRowDto>>.Ok(await _stayRepo.GetDeparturesAsync(date, includeCompleted));
+            }
+            catch
+            {
+                return ServiceResult<IReadOnlyList<ReservationRowDto>>.Fail("Unable to load departures right now.");
+            }
+        }
+
+        public async Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetOverdueArrivalsAsync(DateOnly today)
+        {
+            if (!IsStaff())
+                return ServiceResult<IReadOnlyList<ReservationRowDto>>.Fail("Only staff members can view arrivals.");
+
+            try
+            {
+                return ServiceResult<IReadOnlyList<ReservationRowDto>>.Ok(await _stayRepo.GetOverdueArrivalsAsync(today));
+            }
+            catch
+            {
+                return ServiceResult<IReadOnlyList<ReservationRowDto>>.Fail("Unable to load overdue arrivals right now.");
+            }
+        }
+
+        public async Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetOverdueDeparturesAsync(DateOnly today)
+        {
+            if (!IsStaff())
+                return ServiceResult<IReadOnlyList<ReservationRowDto>>.Fail("Only staff members can view departures.");
+
+            try
+            {
+                return ServiceResult<IReadOnlyList<ReservationRowDto>>.Ok(await _stayRepo.GetOverdueDeparturesAsync(today));
+            }
+            catch
+            {
+                return ServiceResult<IReadOnlyList<ReservationRowDto>>.Fail("Unable to load overdue departures right now.");
+            }
+        }
+
+        public async Task<ServiceResult<int>> CountPendingArrivalsAsync(DateOnly date)
+        {
+            if (!IsStaff())
+                return ServiceResult<int>.Fail("Only staff members can view arrivals.");
+
+            try
+            {
+                return ServiceResult<int>.Ok(await _stayRepo.CountPendingArrivalsAsync(date));
+            }
+            catch
+            {
+                return ServiceResult<int>.Fail("Unable to count pending arrivals right now.");
+            }
+        }
+
         public async Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetOccupiedOnDateAsync(DateOnly date)
         {
             if (!IsStaff())
@@ -319,6 +394,23 @@ namespace db1.Services.Implementation
                 var addOnError = ValidateAddOnQuantities(request.AddOns);
                 if (addOnError is not null)
                     return ServiceResult<long>.Fail(addOnError);
+
+                // Guest booking limits: max 3 pending requests + no silent overlap with own active/upcoming stay
+                var existing = await _stayRepo.GetByUserAsync(user.UserId);
+                int pendingCount = existing.Count(r => r.Status == ReservationStatuses.Pending);
+                if (pendingCount >= 3)
+                    return ServiceResult<long>.Fail("You already have 3 requests waiting for confirmation.");
+
+                if (!request.AllowOverlap)
+                {
+                    var overlapping = existing.FirstOrDefault(r =>
+                        r.Status is ReservationStatuses.Pending or ReservationStatuses.Confirmed or ReservationStatuses.CheckedIn
+                        && r.CheckInDate < request.CheckOutDate
+                        && r.CheckOutDate > request.CheckInDate);
+
+                    if (overlapping is not null)
+                        return ServiceResult<long>.Fail($"You already have a stay on these dates (Reservation #{overlapping.ReservationId}).");
+                }
 
                 var quoteRes = await _pricingService.QuoteAsync(roomType.RoomTypeId, request.CheckInDate, request.CheckOutDate);
                 if (!quoteRes.Success || quoteRes.Value is null)

@@ -5,9 +5,10 @@
 
 <input type="checkbox" id="public-nav" class="nav-toggle" aria-hidden="true" tabindex="-1" />
 
+<div class="page-shell page-shell-bottom-nav">
 <header class="public-topbar">
     <nav class="container public-topbar-inner" aria-label="Primary">
-        <a href="/" class="auth-brand" aria-label="Stayvia home">
+        <a href="@BrandHref" class="auth-brand" aria-label="Stayvia home">
             <svg viewBox="40 33 100 134" role="img" aria-hidden="true">
                 <path d="M45 163 V83 A45 45 0 0 1 135 83 V163 Z" fill="#171717" />
                 <path d="M70 159 C70 138 110 142 110 114" fill="none" stroke="#C8E61A" stroke-width="8" stroke-linecap="round" />
@@ -30,13 +31,16 @@
                 <a class="public-nav-link" href="/#about">About Us</a>
                 <a class="public-nav-link" href="/#contact">Contact Us</a>
                 <AuthorizeView Roles="@UserRoles.Guest">
-                    <NavLink class="public-nav-link" href="/bookings">My bookings</NavLink>
+                    <NavLink class="public-nav-link" href="/my">My stay</NavLink>
                 </AuthorizeView>
             </div>
 
             <div class="public-topbar-actions">
                 <AuthorizeView Roles="@($"{UserRoles.Admin},{UserRoles.FrontDesk}")" Context="staff">
                     <a class="btn-lime" href="@(staff.User.IsInRole(UserRoles.Admin) ? "/admin" : "/frontdesk")">Dashboard</a>
+                </AuthorizeView>
+                <AuthorizeView Roles="@UserRoles.Guest">
+                    <a class="btn-lime" href="/my">My stay</a>
                 </AuthorizeView>
                 <AuthorizeView>
                     <Authorized>
@@ -52,7 +56,7 @@
     </nav>
 </header>
 
-<main class="public-main">
+<main class="public-main page-main">
     <div class="container">
         <Toast />
         @Body
@@ -60,6 +64,7 @@
 </main>
 
 <SiteFooter />
+</div>
 <MobileBottomNav />
 
 <div id="blazor-error-ui" data-nosnippet>
@@ -67,3 +72,19 @@
     <a href="." class="reload">Reload</a>
     <span class="dismiss" role="button" aria-label="Dismiss">&#128473;</span>
 </div>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    private string BrandHref
+    {
+        get
+        {
+            var u = HttpContext?.User;
+            if (u?.Identity?.IsAuthenticated != true) return "/";
+            if (u.IsInRole(UserRoles.Admin)) return "/admin";
+            if (u.IsInRole(UserRoles.FrontDesk)) return "/frontdesk";
+            return "/my";
+        }
+    }
+}

@@ -33,7 +33,8 @@ namespace db1.Repositories.Implementation
             ISNULL((SELECT SUM(rs.subtotal) FROM reservation_services rs WHERE rs.reservation_id = res.reservation_id AND rs.[status] = 'Approved'), 0) AS approved_addons,
             ISNULL((SELECT SUM(p.amount_paid) FROM payments p WHERE p.reservation_id = res.reservation_id), 0) AS amount_paid,
             res.num_guests,
-            res.notes";
+            res.notes,
+            rm.[status] AS room_status";
 
         private const string FromJoin = @"
             FROM reservations res
@@ -179,6 +180,89 @@ namespace db1.Repositories.Implementation
                 ORDER BY res.check_out_date ASC, res.reservation_id ASC;";
 
             return await QueryRangeAsync(sql, from, to);
+        }
+
+        public async Task<IReadOnlyList<ReservationRowDto>> GetArrivalsAsync(DateOnly date, bool includeCompleted)
+        {
+            string statusFilter = includeCompleted
+                ? "res.[status] IN ('Confirmed', 'CheckedIn')"
+                : "res.[status] = 'Confirmed'";
+
+            string sql = $@"
+                SELECT {SelectRowCols}
+                {FromJoin}
+                WHERE res.check_in_date = @targetDate
+                  AND {statusFilter}
+                ORDER BY CASE WHEN res.[status] = 'Confirmed' THEN 0 ELSE 1 END, rm.room_number ASC, res.reservation_id ASC;";
+
+            return await QueryDateAsync(sql, date);
+        }
+
+        public async Task<IReadOnlyList<ReservationRowDto>> GetDeparturesAsync(DateOnly date, bool includeCompleted)
+        {
+            string statusFilter = includeCompleted
+                ? "res.[status] IN ('CheckedIn', 'CheckedOut')"
+                : "res.[status] = 'CheckedIn'";
+
+            string sql = $@"
+                SELECT {SelectRowCols}
+                {FromJoin}
+                WHERE res.check_out_date = @targetDate
+                  AND {statusFilter}
+                ORDER BY CASE WHEN res.[status] = 'CheckedIn' THEN 0 ELSE 1 END, rm.room_number ASC, res.reservation_id ASC;";
+
+            return await QueryDateAsync(sql, date);
+        }
+
+        public async Task<IReadOnlyList<ReservationRowDto>> GetOverdueArrivalsAsync(DateOnly today)
+        {
+            string sql = $@"
+                SELECT {SelectRowCols}
+                {FromJoin}
+                WHERE res.[status] = 'Confirmed'
+                  AND res.check_in_date < @targetDate
+                ORDER BY res.check_in_date ASC, res.reservation_id ASC;";
+
+            return await QueryDateAsync(sql, today);
+        }
+
+        public async Task<IReadOnlyList<ReservationRowDto>> GetOverdueDeparturesAsync(DateOnly today)
+        {
+            string sql = $@"
+                SELECT {SelectRowCols}
+                {FromJoin}
+                WHERE res.[status] = 'CheckedIn'
+                  AND res.check_out_date < @targetDate
+                ORDER BY res.check_out_date ASC, res.reservation_id ASC;";
+
+            return await QueryDateAsync(sql, today);
+        }
+
+        public async Task<int> CountPendingArrivalsAsync(DateOnly date)
+        {
+            const string sql = @"
+                SELECT COUNT(1)
+                FROM reservations
+                WHERE [status] = 'Pending'
+                  AND check_in_date = @targetDate;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@targetDate", SqlDbType.Date).Value = date.ToDateTime(TimeOnly.MinValue);
+            return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        }
+
+        private async Task<IReadOnlyList<ReservationRowDto>> QueryDateAsync(string sql, DateOnly date)
+        {
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@targetDate", SqlDbType.Date).Value = date.ToDateTime(TimeOnly.MinValue);
+
+            var list = new List<ReservationRowDto>();
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                list.Add(MapRow(reader));
+            return list;
         }
 
         public async Task<IReadOnlyList<ReservationRowDto>> GetOccupiedOnDateAsync(DateOnly date)
@@ -482,7 +566,8 @@ namespace db1.Repositories.Implementation
                 ApprovedAddOns: r.GetDecimal(14),
                 AmountPaid: r.GetDecimal(15),
                 NumGuests: r.GetByte(16),
-                Notes: r.IsDBNull(17) ? null : r.GetString(17));
+                Notes: r.IsDBNull(17) ? null : r.GetString(17),
+                RoomStatus: r.GetString(18));
         }
     }
 }

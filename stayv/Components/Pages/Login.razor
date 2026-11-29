@@ -35,7 +35,7 @@
     </EditForm>
 
     <p class="auth-foot">
-        Don't have an account yet? <a href="/register">Sign up</a>
+        Don't have an account yet? <a href="@RegisterHref">Sign up</a>
     </p>
 </AuthCard>
 
@@ -43,11 +43,24 @@
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
     [SupplyParameterFromForm] private LoginInput Input { get; set; } = new();
     [SupplyParameterFromQuery(Name = "error")] private string? ExternalError { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] private string? ReturnUrl { get; set; }
 
     private string? message;
+    private string RegisterHref => AuthClaims.IsSafeLocalUrl(ReturnUrl)
+        ? $"/register?returnUrl={Uri.EscapeDataString(ReturnUrl!)}"
+        : "/register";
 
     protected override void OnInitialized()
     {
+        if (HttpContext?.User is { Identity.IsAuthenticated: true } u)
+        {
+            var dest = u.IsInRole(UserRoles.Admin) ? "/admin"
+                     : u.IsInRole(UserRoles.FrontDesk) ? "/frontdesk"
+                     : "/my";
+            Nav.NavigateTo(dest, replace: true);
+            return;
+        }
+
         if (ExternalError == "google")
             message = "Google sign-in failed. Please try again.";
     }
@@ -69,12 +82,9 @@
             CookieAuthenticationDefaults.AuthenticationScheme,
             AuthClaims.CreatePrincipal(user));
 
-        var destination = user.Role switch
-        {
-            UserRoles.Admin     => "/admin",
-            UserRoles.FrontDesk => "/frontdesk",
-            _                   => "/"
-        };
+        var destination = AuthClaims.IsSafeLocalUrl(ReturnUrl)
+            ? ReturnUrl!
+            : AuthClaims.HomeFor(user);
 
         Nav.NavigateTo(destination);
     }

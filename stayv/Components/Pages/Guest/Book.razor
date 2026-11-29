@@ -1,23 +1,24 @@
+@page "/book/{RoomId:long}"
 @page "/book"
-@layout PublicLayout
-@attribute [Authorize(Roles = UserRoles.Guest)]
-@using Microsoft.AspNetCore.Authorization
 @using db1.Entities.Dto
 @using db1.Entities.Enums
 @using db1.Helpers
 @using db1.Services.Interfaces
+@using stayv.Helpers
 @using stayv.Security
 @inject IRoomService RoomSvc
 @inject IHotelServiceService ServiceSvc
 @inject IStayService StaySvc
+@inject IRoomImageStorage ImageStorage
+@inject IWebHostEnvironment Env
 @inject TimeProvider Clock
 @inject NavigationManager Nav
 
 <PageTitle>Request reservation · @HotelInfo.Name</PageTitle>
 
-<PageHeader Title="Request reservation" Subtitle="Submit your stay request. Our front desk will confirm availability.">
+<PageHeader Title="Request reservation" Subtitle="Review your stay details and submit a request. Our front desk will confirm it soon.">
     <Actions>
-        <a class="btn-outline" href="/rooms">Back to rooms</a>
+        <a class="btn-outline" href="@BackToRoomUrl">Back to room</a>
     </Actions>
 </PageHeader>
 
@@ -63,7 +64,7 @@
                     if (_quoteResult.IsAvailable)
                     {
                         <div class="alert alert-success">
-                            Room @_quoteResult.Room.RoomNumber is available for @Format.Date(ParsedCheckIn) – @Format.Date(ParsedCheckOut).
+                            Room @_quoteResult.Room.RoomNumber is available for @Format.DateWithDay(ParsedCheckIn) – @Format.DateWithDay(ParsedCheckOut).
                         </div>
                     }
                     else
@@ -72,6 +73,17 @@
                             @_quoteResult.UnavailableReason
                         </div>
                     }
+                }
+
+                @if (_overlappingStay is not null)
+                {
+                    <div class="alert" role="status">
+                        You already have a stay on these dates (Reservation #@_overlappingStay.ReservationId).
+                        <label style="display: flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: var(--weight-medium); cursor: pointer;">
+                            <input type="checkbox" name="Form.AllowOverlap" value="true" checked="@Form.AllowOverlap" />
+                            <span>Booking for another group</span>
+                        </label>
+                    </div>
                 }
             </FormSection>
 
@@ -91,7 +103,7 @@
                                 @foreach (var n in _quoteResult.Quote.Nights)
                                 {
                                     <tr>
-                                        <td>@Format.Date(n.Date)</td>
+                                        <td>@Format.DateWithDay(n.Date)</td>
                                         <td>@n.Kind</td>
                                         <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(n.Rate)</td>
                                     </tr>
@@ -123,13 +135,28 @@
                 </div>
 
                 <div class="field">
-                    <label for="bk-notes">Notes (optional)</label>
+                    <label for="bk-notes">Note to front desk (optional)</label>
                     <textarea id="bk-notes" name="Form.Notes" rows="3" maxlength="500" class="input" placeholder="Late arrival, extra pillows, etc.">@Form.Notes</textarea>
                 </div>
+
+                <label style="display: flex; align-items: flex-start; gap: 10px; font-size: 14px; font-weight: var(--weight-medium); cursor: pointer;">
+                    <input type="checkbox" name="Form.ConfirmedAck" value="true" checked="@Form.ConfirmedAck" required />
+                    <span>I understand this is a request; the front desk will confirm it.</span>
+                </label>
             </FormSection>
         </div>
 
         <aside class="panel summary-sticky">
+            @if (_quoteResult is not null)
+            {
+                var summaryPhoto = RoomPhotoHelper.Resolve(_quoteResult.Room.PrimaryImagePath, Env, ImageStorage);
+                if (summaryPhoto is not null)
+                {
+                    <div style="margin: -20px -20px 14px; aspect-ratio: 16 / 9; overflow: hidden; border-bottom: 1px solid var(--color-border);">
+                        <img src="@summaryPhoto" alt="@_quoteResult.RoomType.Name Room @_quoteResult.Room.RoomNumber" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
+                    </div>
+                }
+            }
             <h2>Summary</h2>
             @if (_quoteResult is not null)
             {
@@ -161,6 +188,7 @@
 @code {
     [CascadingParameter] public HttpContext? HttpContext { get; set; }
 
+    [Parameter] public long? RoomId { get; set; }
     [SupplyParameterFromQuery(Name = "roomId")] public long? RoomIdQuery { get; set; }
     [SupplyParameterFromQuery(Name = "checkIn")] public string? CheckInQuery { get; set; }
     [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutQuery { get; set; }
@@ -171,6 +199,7 @@
     private IReadOnlyList<RoomListItem> _rooms = [];
     private IReadOnlyList<ServiceListItem> _services = [];
     private StayQuoteResult? _quoteResult;
+    private ReservationRowDto? _overlappingStay;
     private string? _formError;
 
     private DateOnly Today => HotelTime.Today(Clock);
@@ -178,6 +207,10 @@
 
     private DateOnly ParsedCheckIn => DateOnly.TryParse(Form.CheckInDate, out var d) ? d : Today;
     private DateOnly ParsedCheckOut => DateOnly.TryParse(Form.CheckOutDate, out var d) && d > ParsedCheckIn ? d : ParsedCheckIn.AddDays(1);
+
+    private string BackToRoomUrl => Form.RoomId > 0
+        ? $"/my/rooms/{Form.RoomId}?checkIn={Format.DateIso(ParsedCheckIn)}&checkOut={Format.DateIso(ParsedCheckOut)}&guests={Math.Max(1, Form.NumGuests)}"
+        : "/my/rooms";
 
     protected override async Task OnInitializedAsync()
     {
@@ -193,7 +226,7 @@
         if (!IsPost)
         {
             if (Form.RoomId == 0)
-                Form.RoomId = RoomIdQuery ?? (_rooms.FirstOrDefault()?.RoomId ?? 0);
+                Form.RoomId = RoomId ?? RoomIdQuery ?? (_rooms.FirstOrDefault()?.RoomId ?? 0);
             if (string.IsNullOrWhiteSpace(Form.CheckInDate))
                 Form.CheckInDate = !string.IsNullOrWhiteSpace(CheckInQuery) ? CheckInQuery : Format.DateIso(Today);
             if (string.IsNullOrWhiteSpace(Form.CheckOutDate))
@@ -204,20 +237,37 @@
                 Form.ServiceQty = 1;
         }
 
-        await LoadQuoteAsync();
+        await LoadQuoteAndOverlapAsync();
     }
 
-    private async Task LoadQuoteAsync()
+    private async Task LoadQuoteAndOverlapAsync()
     {
-        if (Form.RoomId <= 0) return;
-        var addOns = Form.ServiceId > 0 ? new[] { (Form.ServiceId, Math.Max(1, Form.ServiceQty)) } : null;
-        var res = await StaySvc.QuoteAsync(Form.RoomId, ParsedCheckIn, ParsedCheckOut, Form.NumGuests, addOns);
-        if (res.Success && res.Value is not null)
-            _quoteResult = res.Value;
+        if (Form.RoomId > 0)
+        {
+            var addOns = Form.ServiceId > 0 ? new[] { (Form.ServiceId, Math.Max(1, Form.ServiceQty)) } : null;
+            var res = await StaySvc.QuoteAsync(Form.RoomId, ParsedCheckIn, ParsedCheckOut, Form.NumGuests, addOns);
+            if (res.Success && res.Value is not null)
+                _quoteResult = res.Value;
+        }
+
+        var myBookings = await StaySvc.GetMyBookingsAsync();
+        if (myBookings.Success && myBookings.Value is not null)
+        {
+            _overlappingStay = myBookings.Value.FirstOrDefault(r =>
+                r.Status is ReservationStatuses.Pending or ReservationStatuses.Confirmed or ReservationStatuses.CheckedIn
+                && r.CheckInDate < ParsedCheckOut
+                && r.CheckOutDate > ParsedCheckIn);
+        }
     }
 
     private async Task HandleSubmit()
     {
+        if (!Form.ConfirmedAck)
+        {
+            _formError = "Please confirm that you understand this is a booking request.";
+            return;
+        }
+
         if (!DateOnly.TryParse(Form.CheckInDate, out var checkIn) || !DateOnly.TryParse(Form.CheckOutDate, out var checkOut))
         {
             _formError = "Please enter valid check-in and check-out dates.";
@@ -234,19 +284,20 @@
             checkOut,
             Form.NumGuests,
             Form.Notes,
-            addOns));
+            addOns,
+            AllowOverlap: Form.AllowOverlap));
 
         if (!result.Success)
         {
             _formError = result.Error;
-            await LoadQuoteAsync();
+            await LoadQuoteAndOverlapAsync();
             return;
         }
 
         if (HttpContext is not null)
-            FlashMessages.Set(HttpContext, "success", "Your request was sent. The front desk will confirm it.");
+            FlashMessages.Set(HttpContext, "success", "Request sent. We'll confirm it soon.");
 
-        Nav.NavigateTo($"/bookings/{result.Value}");
+        Nav.NavigateTo($"/my/bookings/{result.Value}");
     }
 
     public sealed class BookFormModel
@@ -258,6 +309,7 @@
         public long ServiceId { get; set; }
         public int ServiceQty { get; set; } = 1;
         public string? Notes { get; set; }
+        public bool AllowOverlap { get; set; }
+        public bool ConfirmedAck { get; set; }
     }
 }
-

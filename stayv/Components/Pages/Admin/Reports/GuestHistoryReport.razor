@@ -7,24 +7,27 @@
 
 <PageTitle>Guest transaction history · Stayvia</PageTitle>
 
-<PageHeader Title="Guest transaction history" Subtitle="@(SelectedGuest is null ? "All guests" : $"Ledger for {SelectedGuest.FullName}")">
+<PageHeader Title="Guest transaction history"
+            Subtitle="@(SelectedGuest is null ? "All guests" : $"Ledger for {SelectedGuest.FullName}")">
     <Actions>
         <a class="btn-outline" href="/admin/reports">All reports</a>
-        <a class="btn-outline" href="/admin/reports/guest-history?guestId=@SelectedGuestId&export=pdf">
-            <Icon Name="download" Size="16" />
-            <span>Export PDF</span>
-        </a>
+        @if (SelectedGuestId > 0)
+        {
+            <a class="btn-outline" href="/admin/reports/guest-history/download?format=pdf&guestId=@SelectedGuestId">
+                <Icon Name="download" Size="16" />
+                <span>PDF</span>
+            </a>
+            <a class="btn-outline" href="/admin/reports/guest-history/download?format=csv&guestId=@SelectedGuestId">
+                <Icon Name="download" Size="16" />
+                <span>CSV</span>
+            </a>
+        }
         <button type="button" class="btn-lime" onclick="window.print()">
             <Icon Name="printer" Size="16" />
             <span>Print</span>
         </button>
     </Actions>
 </PageHeader>
-
-@if (Export == "pdf")
-{
-    <div class="alert alert-success no-print" role="status">PDF export queued for Guest transaction history (UI preview).</div>
-}
 
 <FilterBar Action="/admin/reports/guest-history" ResetHref="/admin/reports/guest-history">
     <div class="field">
@@ -40,9 +43,9 @@
 
 <div class="stat-grid">
     <StatCard Label="Reservations" Value="@GuestReservations.Count.ToString()" />
-    <StatCard Label="Total billed" Value="@Format.Money(TotalBilled)" />
-    <StatCard Label="Total paid" Value="@Format.Money(TotalPaid)" />
-    <StatCard Label="Outstanding" Value="@Format.Money(Math.Max(0m, TotalBilled - TotalPaid))" />
+    <StatCard Label="Total billed"  Value="@Format.Money(TotalBilled)" />
+    <StatCard Label="Total paid"    Value="@Format.Money(TotalPaid)" />
+    <StatCard Label="Outstanding"   Value="@Format.Money(Math.Max(0m, TotalBilled - TotalPaid))" />
 </div>
 
 <div class="table-wrap">
@@ -75,7 +78,6 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "guestId")] public long? GuestId { get; set; }
-    [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
 
     private IReadOnlyList<UserListItem> _users = [];
     private IReadOnlyList<ReservationRowDto> _reservations = [];
@@ -83,7 +85,7 @@
     protected override async Task OnInitializedAsync()
     {
         var usersTask = UserSvc.GetAllAsync();
-        var resTask = StaySvc.SearchAsync(new ReservationQuery(Page: 1, PageSize: 100));
+        var resTask   = StaySvc.SearchAsync(new ReservationQuery(Page: 1, PageSize: 100));
         await Task.WhenAll(usersTask, resTask);
 
         if (usersTask.Result.Success && usersTask.Result.Value is not null)
@@ -97,7 +99,7 @@
         .OrderBy(u => u.FullName)
         .ToList();
 
-    private long SelectedGuestId => GuestId ?? (Guests.Count > 0 ? Guests[0].UserId : 0);
+    private long SelectedGuestId     => GuestId ?? (Guests.Count > 0 ? Guests[0].UserId : 0);
     private UserListItem? SelectedGuest => _users.FirstOrDefault(u => u.UserId == SelectedGuestId);
 
     private IReadOnlyList<ReservationRowDto> GuestReservations => _reservations
@@ -105,6 +107,8 @@
         .OrderByDescending(r => r.CheckInDate)
         .ToList();
 
-    private decimal TotalBilled => GuestReservations.Where(r => r.Status != ReservationStatuses.Cancelled).Sum(r => r.GrandTotal);
+    private decimal TotalBilled => GuestReservations
+        .Where(r => r.Status != ReservationStatuses.Cancelled)
+        .Sum(r => r.GrandTotal);
     private decimal TotalPaid => GuestReservations.Sum(r => r.AmountPaid);
 }

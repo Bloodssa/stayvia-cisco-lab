@@ -1,8 +1,12 @@
 ﻿@page "/admin"
+@using System.Globalization
 @using db1.Entities.Dto
 @using db1.Entities.Enums
+@using db1.Helpers
 @using db1.Services.Interfaces
 @inject IStayService StaySvc
+@inject IReportService ReportSvc
+@inject TimeProvider TimeProvider
 
 <PageTitle>Overview · Stayvia</PageTitle>
 
@@ -20,46 +24,41 @@
     <StatCard Label="Outstanding balances" Value="@Format.Money(_stats?.OutstandingBalances ?? 0m)" Hint="Across open stays" />
 </div>
 
-<div class="dash-grid">
-    <section class="panel">
-        <h2>Revenue by room type</h2>
-        <div class="bar-list">
-            @foreach (var item in _revenueByType)
-            {
-                var pct = MaxTypeRevenue > 0 ? (int)Math.Round((item.Revenue / MaxTypeRevenue) * 100m) : 0;
-                <div class="bar-item">
-                    <div class="bar-head">
-                        <span>@item.RoomTypeName</span>
-                        <span style="font-variant-numeric: tabular-nums;">@Format.Money(item.Revenue)</span>
-                    </div>
-                    <div class="bar-track" aria-hidden="true">
-                        <div class="bar-fill" style="width: @(pct)%;"></div>
-                    </div>
-                </div>
-            }
+<section class="panel" style="margin-bottom: 20px;">
+    <div class="panel-head">
+        <h2>Room status</h2>
+        <a class="btn-outline btn-sm" href="/admin/rooms">View rooms</a>
+    </div>
+    <div class="summary-rows">
+        <div class="summary-row">
+            <span><StatusBadge Status="@RoomStatuses.Vacant" /></span>
+            <strong>@(_stats?.VacantRooms ?? 0) rooms</strong>
         </div>
-    </section>
+        <div class="summary-row">
+            <span><StatusBadge Status="@RoomStatuses.Occupied" /></span>
+            <strong>@(_stats?.OccupiedRooms ?? 0) rooms</strong>
+        </div>
+        <div class="summary-row">
+            <span><StatusBadge Status="@RoomStatuses.Maintenance" /></span>
+            <strong>@(_stats?.MaintenanceRooms ?? 0) rooms</strong>
+        </div>
+    </div>
+</section>
 
-    <section class="panel">
-        <div class="panel-head">
-            <h2>Room status</h2>
-            <a class="btn-outline btn-sm" href="/admin/rooms">View rooms</a>
-        </div>
-        <div class="summary-rows">
-            <div class="summary-row">
-                <span><StatusBadge Status="@RoomStatuses.Vacant" /></span>
-                <strong>@(_stats?.VacantRooms ?? 0) rooms</strong>
-            </div>
-            <div class="summary-row">
-                <span><StatusBadge Status="@RoomStatuses.Occupied" /></span>
-                <strong>@(_stats?.OccupiedRooms ?? 0) rooms</strong>
-            </div>
-            <div class="summary-row">
-                <span><StatusBadge Status="@RoomStatuses.Maintenance" /></span>
-                <strong>@(_stats?.MaintenanceRooms ?? 0) rooms</strong>
-            </div>
-        </div>
-    </section>
+<div style="margin-bottom: 20px;">
+    <LineChart Title="Revenue by room type"
+               Subtitle="Monthly collected payments (cash basis)"
+               Labels="_chartLabels"
+               Series="_chartSeries"
+               Footnote="Cash basis: sums payments.amount_paid by payment date across all reservation statuses.">
+        <RangeContent>
+            <ChipGroup Label="Date range">
+                <FilterChip Text="6 months" Href="/admin?range=6m" Active="@(_range == "6m")" />
+                <FilterChip Text="12 months" Href="/admin?range=12m" Active="@(_range == "12m")" />
+                <FilterChip Text="Year to date" Href="/admin?range=ytd" Active="@(_range == "ytd")" />
+            </ChipGroup>
+        </RangeContent>
+    </LineChart>
 </div>
 
 <section class="panel">
@@ -104,26 +103,101 @@
 </section>
 
 @code {
+    [SupplyParameterFromQuery(Name = "range")]
+    public string? Range { get; set; }
+
+    private string _range = "6m";
     private DashboardStatsDto? _stats;
-    private IReadOnlyList<RoomTypeRevenueItem> _revenueByType = [];
+    private IReadOnlyList<string> _chartLabels = [];
+    private IReadOnlyList<ChartSeries> _chartSeries = [];
     private IReadOnlyList<ReservationRowDto> _recent = [];
 
     private double OccupancyPercent => _stats is null || _stats.TotalRooms == 0
         ? 0
         : (_stats.OccupiedRooms * 100.0) / _stats.TotalRooms;
 
-    private decimal MaxTypeRevenue => _revenueByType.Count == 0 ? 0 : _revenueByType.Max(x => x.Revenue);
-
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        _range = Range?.ToLowerInvariant() switch
+        {
+            "12m" => "12m",
+            "ytd" => "ytd",
+            _ => "6m"
+        };
+
+        var today = HotelTime.Today(TimeProvider);
+        var toMonth = new DateOnly(today.Year, today.Month, 1);
+        var fromMonth = _range switch
+        {
+            "12m" => toMonth.AddMonths(-11),
+            "ytd" => new DateOnly(today.Year, 1, 1),
+            _ => toMonth.AddMonths(-5)
+        };
+
         var statsTask = StaySvc.GetDashboardStatsAsync();
-        var revTask = StaySvc.GetRevenueByRoomTypeAsync(null, null);
+        var monthlyTask = ReportSvc.GetMonthlyRevenueByRoomTypeAsync(fromMonth, toMonth);
         var recentTask = StaySvc.GetRecentAsync(5);
 
-        await Task.WhenAll(statsTask, revTask, recentTask);
+        await Task.WhenAll(statsTask, monthlyTask, recentTask);
 
         if (statsTask.Result.Success) _stats = statsTask.Result.Value;
-        if (revTask.Result.Success && revTask.Result.Value is not null) _revenueByType = revTask.Result.Value;
         if (recentTask.Result.Success && recentTask.Result.Value is not null) _recent = recentTask.Result.Value;
+
+        BuildChart(fromMonth, toMonth, monthlyTask.Result.Success && monthlyTask.Result.Value is not null
+            ? monthlyTask.Result.Value
+            : []);
+    }
+
+    private void BuildChart(DateOnly fromMonth, DateOnly toMonth, IReadOnlyList<MonthlyRoomTypeRevenue> rows)
+    {
+        var months = new List<DateOnly>();
+        for (var m = fromMonth; m <= toMonth; m = m.AddMonths(1))
+            months.Add(m);
+
+        bool multiYear = months.Select(m => m.Year).Distinct().Count() > 1;
+        _chartLabels = months
+            .Select(m => multiYear
+                ? m.ToString("MMM yy", CultureInfo.InvariantCulture)
+                : m.ToString("MMM", CultureInfo.InvariantCulture))
+            .ToList();
+
+        if (rows.Count == 0)
+        {
+            _chartSeries = [];
+            return;
+        }
+
+        var grouped = rows
+            .GroupBy(r => (r.RoomTypeId, r.RoomTypeName))
+            .Select(g => new
+            {
+                Name = g.Key.RoomTypeName,
+                Total = g.Sum(x => x.Revenue),
+                ByMonth = g.ToDictionary(x => (x.Year, x.Month), x => x.Revenue)
+            })
+            .OrderByDescending(g => g.Total)
+            .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var series = new List<ChartSeries>();
+        foreach (var g in grouped.Take(5))
+        {
+            var vals = months
+                .Select(m => g.ByMonth.TryGetValue((m.Year, m.Month), out decimal rev) ? rev : 0m)
+                .ToList();
+            series.Add(new ChartSeries(g.Name, vals));
+        }
+
+        if (grouped.Count > 5)
+        {
+            var rest = grouped.Skip(5).ToList();
+            var otherVals = months
+                .Select(m => rest.Sum(g => g.ByMonth.TryGetValue((m.Year, m.Month), out decimal rev) ? rev : 0m))
+                .ToList();
+            if (otherVals.Any(v => v > 0m))
+                series.Add(new ChartSeries("Other", otherVals));
+        }
+
+        _chartSeries = series;
     }
 }

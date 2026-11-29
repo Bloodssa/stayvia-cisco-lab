@@ -9,7 +9,12 @@ namespace db1.Services.Interfaces
         Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetMyBookingsAsync(string? status = null);
         Task<ServiceResult<ReservationBill>> GetBillAsync(long reservationId);
         Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetArrivalsAsync(DateOnly from, DateOnly to);
+        Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetArrivalsAsync(DateOnly date, bool includeCompleted);
         Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetDeparturesAsync(DateOnly from, DateOnly to);
+        Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetDeparturesAsync(DateOnly date, bool includeCompleted);
+        Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetOverdueArrivalsAsync(DateOnly today);
+        Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetOverdueDeparturesAsync(DateOnly today);
+        Task<ServiceResult<int>> CountPendingArrivalsAsync(DateOnly date);
         Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetOccupiedOnDateAsync(DateOnly date);
         Task<ServiceResult<IReadOnlyList<ReservationRowDto>>> GetRecentAsync(int count = 5);
         Task<ServiceResult<IReadOnlyDictionary<string, int>>> GetStatusCountsAsync();

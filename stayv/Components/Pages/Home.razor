@@ -11,6 +11,7 @@
 @inject IPricingService PricingSvc
 @inject TimeProvider Clock
 @inject IWebHostEnvironment Env
+@inject NavigationManager Nav
 
 <PageTitle>@HotelInfo.Name · @HotelInfo.Address</PageTitle>
 
@@ -467,6 +468,7 @@
 </section>
 
 @code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
     [SupplyParameterFromQuery(Name = "type")] public long? Type { get; set; }
     [SupplyParameterFromQuery(Name = "guests")] public int? Guests { get; set; }
     [SupplyParameterFromQuery(Name = "price")] public string? Price { get; set; }
@@ -482,6 +484,14 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (HttpContext?.User is { Identity.IsAuthenticated: true } u)
+        {
+            var dest = u.IsInRole(db1.Entities.Enums.UserRoles.Admin) ? "/admin"
+                     : u.IsInRole(db1.Entities.Enums.UserRoles.FrontDesk) ? "/frontdesk"
+                     : "/my";
+            Nav.NavigateTo(dest, replace: true);
+            return;
+        }
         var typesTask = RoomTypeSvc.GetAllAsync();
         var roomsTask = RoomSvc.GetAllAsync();
         var seasonsTask = SeasonalRateSvc.GetAllAsync();

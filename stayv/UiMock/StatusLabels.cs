@@ -22,6 +22,24 @@ public static class StatusLabels
         _ => string.IsNullOrWhiteSpace(status) ? "Unknown" : status.Trim()
     };
 
+    public static string GuestReservation(string? status) => status?.Trim() switch
+    {
+        ReservationStatuses.Pending => "Waiting for confirmation",
+        ReservationStatuses.Confirmed => "Confirmed",
+        ReservationStatuses.CheckedIn => "Checked in",
+        ReservationStatuses.CheckedOut => "Completed",
+        ReservationStatuses.Cancelled => "Cancelled",
+        _ => string.IsNullOrWhiteSpace(status) ? "Unknown" : status.Trim()
+    };
+
+    public static string GuestServiceRequest(string? status) => status?.Trim() switch
+    {
+        ServiceRequestStatuses.Pending => "Requested",
+        ServiceRequestStatuses.Approved => "Approved",
+        ServiceRequestStatuses.Declined => "Declined",
+        _ => string.IsNullOrWhiteSpace(status) ? "Unknown" : status.Trim()
+    };
+
     public static string PaymentMethod(string? method) => method?.Trim() switch
     {
         PaymentMethods.Cash => "Cash",

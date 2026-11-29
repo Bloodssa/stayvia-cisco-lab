@@ -1,0 +1,203 @@
+@page "/my/profile"
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
+@using stayv.Security
+@inject IAccountService AccountSvc
+@inject NavigationManager Nav
+
+<PageTitle>Profile · @HotelInfo.Name</PageTitle>
+
+<PageHeader Title="Profile" Subtitle="Manage your personal details and sign-in settings." />
+
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert" role="alert">@_loadError</div>
+}
+else if (_profile is not null)
+{
+    <div class="stack-lg">
+        <section class="panel">
+            @if (!string.IsNullOrEmpty(_profileError))
+            {
+                <div class="alert" role="alert" style="margin-bottom: 16px;">@_profileError</div>
+            }
+
+            <FormSection Title="Personal details" Description="Used for booking confirmations and front desk contact.">
+                <form method="post" @formname="guest-profile-form" @onsubmit="HandleSaveProfile">
+                    <AntiforgeryToken />
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="prof-name">Full name</label>
+                            <input id="prof-name" name="ProfileForm.FullName" type="text" class="input" maxlength="100" required value="@ProfileForm.FullName" />
+                        </div>
+                        <div class="field">
+                            <label for="prof-username">Username</label>
+                            <input id="prof-username" type="text" class="input" value="@_profile.Username" readonly disabled />
+                        </div>
+                        <div class="field">
+                            <label for="prof-email">Email</label>
+                            @if (_profile.IsGoogleLinked)
+                            {
+                                <input id="prof-email" type="email" class="input" value="@_profile.Email" readonly disabled />
+                                <input type="hidden" name="ProfileForm.Email" value="@_profile.Email" />
+                                <span class="subtext" style="font-size: 12px;">Your email is managed by Google sign-in.</span>
+                            }
+                            else
+                            {
+                                <input id="prof-email" name="ProfileForm.Email" type="email" class="input" maxlength="255" required value="@ProfileForm.Email" />
+                            }
+                        </div>
+                        <div class="field">
+                            <label for="prof-contact">Contact number</label>
+                            <input id="prof-contact" name="ProfileForm.ContactNumber" type="tel" class="input" maxlength="25" required value="@ProfileForm.ContactNumber" />
+                        </div>
+                    </div>
+
+                    <div class="field" style="margin-top: 12px;">
+                        <label for="prof-address">Address</label>
+                        <input id="prof-address" name="ProfileForm.Address" type="text" class="input" maxlength="255" required value="@ProfileForm.Address" />
+                    </div>
+
+                    <div style="margin-top: 16px;">
+                        <button type="submit" class="btn-lime">Save changes</button>
+                    </div>
+                </form>
+            </FormSection>
+        </section>
+
+        <section class="panel">
+            @if (!string.IsNullOrEmpty(_passwordError))
+            {
+                <div class="alert" role="alert" style="margin-bottom: 16px;">@_passwordError</div>
+            }
+
+            <FormSection Title="Password" Description="@($"Sign-in method: {_profile.SignInMethod}")">
+                @if (_profile.IsGoogleLinked)
+                {
+                    <p class="subtext">You sign in with Google, so there's no password to change.</p>
+                }
+                else
+                {
+                    <form method="post" @formname="guest-password-form" @onsubmit="HandleChangePassword">
+                        <AntiforgeryToken />
+                        <div class="form-grid">
+                            <div class="field">
+                                <label for="pwd-current">Current password</label>
+                                <input id="pwd-current" name="PasswordForm.CurrentPassword" type="password" class="input" autocomplete="current-password" required />
+                            </div>
+                            <div></div>
+                            <div class="field">
+                                <label for="pwd-new">New password</label>
+                                <input id="pwd-new" name="PasswordForm.NewPassword" type="password" class="input" autocomplete="new-password" minlength="8" maxlength="72" required />
+                                <span class="subtext" style="font-size: 12px;">At least 8 characters, with a letter and a number</span>
+                            </div>
+                            <div class="field">
+                                <label for="pwd-confirm">Confirm new password</label>
+                                <input id="pwd-confirm" name="PasswordForm.ConfirmPassword" type="password" class="input" autocomplete="new-password" minlength="8" maxlength="72" required />
+                            </div>
+                        </div>
+
+                        <div style="margin-top: 16px;">
+                            <button type="submit" class="btn-outline">Change password</button>
+                        </div>
+                    </form>
+                }
+            </FormSection>
+        </section>
+    </div>
+}
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    [SupplyParameterFromForm(FormName = "guest-profile-form")] public ProfileFormModel ProfileForm { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "guest-password-form")] public PasswordFormModel PasswordForm { get; set; } = new();
+
+    private GuestProfileDto? _profile;
+    private string? _loadError;
+    private string? _profileError;
+    private string? _passwordError;
+
+    private bool IsPost => HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var res = await AccountSvc.GetProfileAsync();
+        if (!res.Success || res.Value is null)
+        {
+            _loadError = res.Error ?? "Unable to load profile.";
+            return;
+        }
+        _profile = res.Value;
+
+        if (!IsPost)
+        {
+            ProfileForm.FullName = _profile.FullName;
+            ProfileForm.Email = _profile.Email;
+            ProfileForm.ContactNumber = _profile.ContactNumber;
+            ProfileForm.Address = _profile.Address;
+        }
+    }
+
+    private async Task HandleSaveProfile()
+    {
+        var result = await AccountSvc.UpdateProfileAsync(new UpdateProfileRequest(
+            ProfileForm.FullName,
+            ProfileForm.Email,
+            ProfileForm.ContactNumber,
+            ProfileForm.Address));
+
+        if (!result.Success || result.Value is null)
+        {
+            _profileError = result.Error;
+            return;
+        }
+
+        if (HttpContext is not null)
+        {
+            await HttpContext.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                AuthClaims.CreatePrincipal(result.Value));
+            FlashMessages.Set(HttpContext, "success", "Profile updated.");
+        }
+
+        Nav.NavigateTo("/my/profile");
+    }
+
+    private async Task HandleChangePassword()
+    {
+        var result = await AccountSvc.ChangePasswordAsync(new ChangePasswordRequest(
+            PasswordForm.CurrentPassword,
+            PasswordForm.NewPassword,
+            PasswordForm.ConfirmPassword));
+
+        if (!result.Success)
+        {
+            _passwordError = result.Error;
+            return;
+        }
+
+        if (HttpContext is not null)
+            FlashMessages.Set(HttpContext, "success", "Password updated.");
+
+        Nav.NavigateTo("/my/profile");
+    }
+
+    public sealed class ProfileFormModel
+    {
+        public string FullName { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string ContactNumber { get; set; } = "";
+        public string Address { get; set; } = "";
+    }
+
+    public sealed class PasswordFormModel
+    {
+        public string CurrentPassword { get; set; } = "";
+        public string NewPassword { get; set; } = "";
+        public string ConfirmPassword { get; set; } = "";
+    }
+}
+

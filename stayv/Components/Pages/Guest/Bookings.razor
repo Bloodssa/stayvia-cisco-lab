@@ -1,108 +1,154 @@
-@page "/bookings"
-@layout PublicLayout
-@attribute [Authorize(Roles = UserRoles.Guest)]
-@using Microsoft.AspNetCore.Authorization
+@page "/my/bookings"
 @using db1.Entities.Dto
 @using db1.Entities.Enums
 @using db1.Services.Interfaces
-@inject IStayService StaySvc
+@using stayv.Helpers
+@inject IGuestPortalService PortalSvc
+@inject IRoomImageStorage ImageStorage
+@inject IWebHostEnvironment Env
 
-<PageTitle>My bookings · @HotelInfo.Name</PageTitle>
+<PageTitle>Bookings · @HotelInfo.Name</PageTitle>
 
-<PageHeader Title="My bookings" Subtitle="Track your reservation requests, stays, and balances.">
+<PageHeader Title="Bookings" Subtitle="Your upcoming, current, past, and cancelled stays.">
     <Actions>
-        <a class="btn-lime" href="/rooms">Browse rooms</a>
+        <a class="btn-lime" href="/rooms">Book a room</a>
     </Actions>
 </PageHeader>
-
-<Tabs Items="@StatusTabs" ActiveKey="@ActiveTab" AriaLabel="Booking status" />
 
 @if (!string.IsNullOrEmpty(_loadError))
 {
     <div class="alert" role="alert">@_loadError</div>
 }
-else if (FilteredBookings.Count == 0)
+else if (_data is not null)
 {
-    <EmptyState IconName="calendar" Title="No bookings found" Text="You don't have any reservations in this status yet.">
-        <Action>
-            <a class="btn-lime" href="/rooms">Find a room</a>
-        </Action>
-    </EmptyState>
-}
-else
-{
-    <div class="table-wrap">
-        <table class="table">
-            <thead>
-                <tr>
-                    <th scope="col">Booking #</th>
-                    <th scope="col">Room</th>
-                    <th scope="col">Check-in</th>
-                    <th scope="col">Check-out</th>
-                    <th scope="col" class="num">Nights</th>
-                    <th scope="col" class="num">Total</th>
-                    <th scope="col" class="num">Balance</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" class="actions-col">View</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var b in FilteredBookings)
-                {
-                    <tr>
-                        <td><strong>#@b.ReservationId</strong></td>
-                        <td>
-                            <strong>Room @b.RoomNumber</strong>
-                            <span class="table-sub">@b.RoomTypeName</span>
-                        </td>
-                        <td>@Format.Date(b.CheckInDate)</td>
-                        <td>@Format.Date(b.CheckOutDate)</td>
-                        <td class="num">@b.Nights</td>
-                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(b.GrandTotal)</td>
-                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Max(0m, b.Balance))</td>
-                        <td><StatusBadge Status="@b.Status" /></td>
-                        <td class="actions-col">
-                            <a class="btn-outline btn-sm" href="/bookings/@b.ReservationId">View</a>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+    <ChipGroup Label="Filter bookings by status">
+        <FilterChip Text="@($"Upcoming ({_data.UpcomingCount})")"
+                    Href="/my/bookings?tab=upcoming"
+                    Active="@(_data.ActiveTab == "upcoming")" />
+        <FilterChip Text="@($"Current ({_data.CurrentCount})")"
+                    Href="/my/bookings?tab=current"
+                    Active="@(_data.ActiveTab == "current")" />
+        <FilterChip Text="@($"Past ({_data.PastCount})")"
+                    Href="/my/bookings?tab=past"
+                    Active="@(_data.ActiveTab == "past")" />
+        <FilterChip Text="@($"Cancelled ({_data.CancelledCount})")"
+                    Href="/my/bookings?tab=cancelled"
+                    Active="@(_data.ActiveTab == "cancelled")" />
+    </ChipGroup>
+
+    @if (_data.Page.Items.Count == 0)
+    {
+        <div style="margin-top: 20px;">
+            <EmptyState IconName="calendar" Title="@EmptyTitle" Text="@EmptyText">
+                <Action>
+                    <a class="btn-lime" href="/rooms">Find a room</a>
+                </Action>
+            </EmptyState>
+        </div>
+    }
+    else
+    {
+        <div class="booking-card-list">
+            @foreach (var b in _data.Page.Items)
+            {
+                var photo = RoomPhotoHelper.Resolve(b.PrimaryPhoto, Env, ImageStorage);
+                <article class="booking-card">
+                    <div class="booking-card-media">
+                        @if (photo is not null)
+                        {
+                            <img src="@photo" alt="@b.RoomTypeName Room @b.RoomNumber" loading="lazy" />
+                        }
+                        else
+                        {
+                            <div class="stay-hero-placeholder">
+                                <Icon Name="bed" Size="24" />
+                            </div>
+                        }
+                    </div>
+
+                    <div class="booking-card-body">
+                        <div class="booking-card-head">
+                            <div>
+                                <h2>@b.RoomTypeName</h2>
+                                <p class="subtext">
+                                    @(b.Status == ReservationStatuses.Pending
+                                        ? "Room confirmed after approval"
+                                        : $"Room {b.RoomNumber}")
+                                    · Reservation #@b.ReservationId
+                                </p>
+                            </div>
+                            <StatusBadge Status="@b.Status" Audience="guest" />
+                        </div>
+
+                        <p class="subtext">
+                            @Format.DateWithDay(b.CheckInDate) – @Format.DateWithDay(b.CheckOutDate) · @b.Nights night(s) · @b.NumGuests guest(s)
+                        </p>
+
+                        <div class="booking-card-foot">
+                            <div class="booking-card-price">
+                                <strong>@Format.Money(b.GrandTotal)</strong>
+                                @if (b.Balance > 0 && b.Status != ReservationStatuses.Cancelled)
+                                {
+                                    <span class="subtext">Balance @Format.Money(b.Balance)</span>
+                                }
+                            </div>
+                            <a class="btn-outline btn-sm" href="/my/bookings/@b.ReservationId">View details</a>
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+
+        @if (_data.Page.TotalPages > 1)
+        {
+            <div class="pager">
+                <span class="subtext">Page @_data.Page.Page of @_data.Page.TotalPages</span>
+                <div style="display: flex; gap: 8px;">
+                    @if (_data.Page.Page > 1)
+                    {
+                        <a class="btn-outline btn-sm" href="/my/bookings?tab=@_data.ActiveTab&page=@(_data.Page.Page - 1)">Previous</a>
+                    }
+                    @if (_data.Page.Page < _data.Page.TotalPages)
+                    {
+                        <a class="btn-outline btn-sm" href="/my/bookings?tab=@_data.ActiveTab&page=@(_data.Page.Page + 1)">Next</a>
+                    }
+                </div>
+            </div>
+        }
+    }
 }
 
 @code {
     [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public int? Page { get; set; }
 
-    private IReadOnlyList<ReservationRowDto> _all = [];
+    private GuestBookingsPageDto? _data;
     private string? _loadError;
-
-    private string ActiveTab => string.IsNullOrWhiteSpace(Tab) ? "All" : Tab!;
 
     protected override async Task OnInitializedAsync()
     {
-        var result = await StaySvc.GetMyBookingsAsync();
+        var result = await PortalSvc.GetBookingsAsync(Tab, Page ?? 1, 10);
         if (!result.Success)
         {
             _loadError = result.Error;
             return;
         }
-        _all = result.Value!;
+        _data = result.Value;
     }
 
-    private IReadOnlyList<TabItem> StatusTabs => new[]
+    private string EmptyTitle => _data?.ActiveTab switch
     {
-        new TabItem("All", "All", "/bookings", _all.Count),
-        new TabItem(ReservationStatuses.Pending, "Pending", $"/bookings?tab={ReservationStatuses.Pending}", _all.Count(x => x.Status == ReservationStatuses.Pending)),
-        new TabItem(ReservationStatuses.Confirmed, "Confirmed", $"/bookings?tab={ReservationStatuses.Confirmed}", _all.Count(x => x.Status == ReservationStatuses.Confirmed)),
-        new TabItem(ReservationStatuses.CheckedIn, "Checked in", $"/bookings?tab={ReservationStatuses.CheckedIn}", _all.Count(x => x.Status == ReservationStatuses.CheckedIn)),
-        new TabItem(ReservationStatuses.CheckedOut, "Checked out", $"/bookings?tab={ReservationStatuses.CheckedOut}", _all.Count(x => x.Status == ReservationStatuses.CheckedOut)),
-        new TabItem(ReservationStatuses.Cancelled, "Cancelled", $"/bookings?tab={ReservationStatuses.Cancelled}", _all.Count(x => x.Status == ReservationStatuses.Cancelled))
+        "current" => "No current stay",
+        "past" => "No past stays yet",
+        "cancelled" => "No cancelled bookings",
+        _ => "No upcoming bookings"
     };
 
-    private IReadOnlyList<ReservationRowDto> FilteredBookings =>
-        ActiveTab == "All"
-            ? _all
-            : _all.Where(x => string.Equals(x.Status, ActiveTab, StringComparison.OrdinalIgnoreCase)).ToList();
+    private string EmptyText => _data?.ActiveTab switch
+    {
+        "current" => "You are not checked in right now.",
+        "past" => "Completed stays will appear here after check-out.",
+        "cancelled" => "You haven't cancelled any bookings.",
+        _ => "Request a room to plan your next stay at Stayvia."
+    };
 }
-

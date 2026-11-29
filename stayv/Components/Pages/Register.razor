@@ -52,7 +52,7 @@
     </EditForm>
 
     <p class="auth-foot">
-        Already registered? <a href="/login">Log in</a>
+        Already registered? <a href="@LoginHref">Log in</a>
     </p>
 </AuthCard>
 
@@ -60,8 +60,23 @@
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
 
     [SupplyParameterFromForm] private RegisterInput Input { get; set; } = new();
+    [SupplyParameterFromQuery(Name = "returnUrl")] private string? ReturnUrl { get; set; }
 
     private string? message;
+    private string LoginHref => AuthClaims.IsSafeLocalUrl(ReturnUrl)
+        ? $"/login?returnUrl={Uri.EscapeDataString(ReturnUrl!)}"
+        : "/login";
+
+    protected override void OnInitialized()
+    {
+        if (HttpContext?.User is { Identity.IsAuthenticated: true } u)
+        {
+            var dest = u.IsInRole(db1.Entities.Enums.UserRoles.Admin) ? "/admin"
+                     : u.IsInRole(db1.Entities.Enums.UserRoles.FrontDesk) ? "/frontdesk"
+                     : "/my";
+            Nav.NavigateTo(dest, replace: true);
+        }
+    }
 
     private async Task RegisterUser()
     {
@@ -85,6 +100,10 @@
             CookieAuthenticationDefaults.AuthenticationScheme,
             AuthClaims.CreatePrincipal(result.Value!));
 
-        Nav.NavigateTo("/");
+        var destination = AuthClaims.IsSafeLocalUrl(ReturnUrl)
+            ? ReturnUrl!
+            : AuthClaims.HomeFor(result.Value!);
+
+        Nav.NavigateTo(destination);
     }
 }

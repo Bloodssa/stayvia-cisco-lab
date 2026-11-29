@@ -12,9 +12,13 @@
 <PageHeader Title="Daily occupancy" Subtitle="@($"Snapshot for {Format.Date(TargetDate)}")">
     <Actions>
         <a class="btn-outline" href="/admin/reports">All reports</a>
-        <a class="btn-outline" href="/admin/reports/occupancy?date=@Format.DateIso(TargetDate)&export=pdf">
+        <a class="btn-outline" href="/admin/reports/occupancy/download?format=pdf&date=@Format.DateIso(TargetDate)">
             <Icon Name="download" Size="16" />
-            <span>Export PDF</span>
+            <span>PDF</span>
+        </a>
+        <a class="btn-outline" href="/admin/reports/occupancy/download?format=csv&date=@Format.DateIso(TargetDate)">
+            <Icon Name="download" Size="16" />
+            <span>CSV</span>
         </a>
         <button type="button" class="btn-lime" onclick="window.print()">
             <Icon Name="printer" Size="16" />
@@ -23,10 +27,11 @@
     </Actions>
 </PageHeader>
 
-@if (Export == "pdf")
-{
-    <div class="alert alert-success no-print" role="status">PDF export queued for Daily occupancy (UI preview).</div>
-}
+<ChipGroup Label="Quick date">
+    <FilterChip Text="Yesterday" Href="@YesterdayHref" Active="@IsYesterday" />
+    <FilterChip Text="Today"     Href="@TodayHref"     Active="@IsToday" />
+    <FilterChip Text="Tomorrow"  Href="@TomorrowHref"  Active="@IsTomorrow" />
+</ChipGroup>
 
 <FilterBar Action="/admin/reports/occupancy" ResetHref="/admin/reports/occupancy">
     <div class="field">
@@ -36,9 +41,9 @@
 </FilterBar>
 
 <div class="stat-grid">
-    <StatCard Label="Total rooms" Value="@_rooms.Count.ToString()" />
-    <StatCard Label="Occupied" Value="@OccupiedCount.ToString()" />
-    <StatCard Label="Available" Value="@AvailableCount.ToString()" />
+    <StatCard Label="Total rooms"    Value="@_rooms.Count.ToString()" />
+    <StatCard Label="Occupied"       Value="@OccupiedCount.ToString()" />
+    <StatCard Label="Available"      Value="@AvailableCount.ToString()" />
     <StatCard Label="Occupancy rate" Value="@($"{OccupancyRate:0}%")" />
 </div>
 
@@ -71,21 +76,29 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "date")] public string? Date { get; set; }
-    [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
 
     private IReadOnlyList<RoomListItem> _rooms = [];
     private IReadOnlyList<ReservationRowDto> _occupied = [];
 
-    private DateOnly Today => HotelTime.Today(Clock);
-    private DateOnly TargetDate => DateOnly.TryParse(Date, out var d) ? d : Today;
-    private int OccupiedCount => _rooms.Count(r => r.Status == RoomStatuses.Occupied);
-    private int AvailableCount => _rooms.Count(r => r.Status == RoomStatuses.Vacant);
+    private DateOnly Today       => HotelTime.Today(Clock);
+    private DateOnly TargetDate  => DateOnly.TryParse(Date, out var d) ? d : Today;
+    private int OccupiedCount    => _rooms.Count(r => r.Status == RoomStatuses.Occupied);
+    private int AvailableCount   => _rooms.Count(r => r.Status == RoomStatuses.Vacant);
     private double OccupancyRate => _rooms.Count == 0 ? 0 : (OccupiedCount * 100.0) / _rooms.Count;
+
+    // pre-computed for chip Active
+    private bool IsYesterday => TargetDate == Today.AddDays(-1);
+    private bool IsToday     => TargetDate == Today;
+    private bool IsTomorrow  => TargetDate == Today.AddDays(1);
+
+    private string YesterdayHref => $"/admin/reports/occupancy?date={Format.DateIso(Today.AddDays(-1))}";
+    private string TodayHref     => $"/admin/reports/occupancy?date={Format.DateIso(Today)}";
+    private string TomorrowHref  => $"/admin/reports/occupancy?date={Format.DateIso(Today.AddDays(1))}";
 
     protected override async Task OnInitializedAsync()
     {
         var roomsTask = RoomSvc.GetAllAsync();
-        var occTask = StaySvc.GetOccupiedOnDateAsync(TargetDate);
+        var occTask   = StaySvc.GetOccupiedOnDateAsync(TargetDate);
         await Task.WhenAll(roomsTask, occTask);
 
         if (roomsTask.Result.Success && roomsTask.Result.Value is not null)

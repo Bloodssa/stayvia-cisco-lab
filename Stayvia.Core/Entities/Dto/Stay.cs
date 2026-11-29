@@ -37,7 +37,8 @@ namespace db1.Entities.Dto
         decimal ApprovedAddOns,
         decimal AmountPaid,
         int NumGuests,
-        string? Notes)
+        string? Notes,
+        string RoomStatus = "Vacant")
     {
         public decimal GrandTotal => RoomCharges + ApprovedAddOns;
         public decimal Balance => GrandTotal - AmountPaid;
@@ -49,7 +50,8 @@ namespace db1.Entities.Dto
         DateOnly CheckOutDate,
         int NumGuests,
         string? Notes,
-        IReadOnlyList<(long ServiceId, int Quantity)> AddOns);
+        IReadOnlyList<(long ServiceId, int Quantity)> AddOns,
+        bool AllowOverlap = false);
 
     public record StaffReservationRequest(
         long GuestUserId,

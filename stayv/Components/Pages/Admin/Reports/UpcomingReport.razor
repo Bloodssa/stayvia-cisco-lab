@@ -10,9 +10,13 @@
 <PageHeader Title="Upcoming check-ins / check-outs" Subtitle="Scheduled arrivals and departures in the selected window.">
     <Actions>
         <a class="btn-outline" href="/admin/reports">All reports</a>
-        <a class="btn-outline" href="/admin/reports/upcoming?from=@Format.DateIso(FromDate)&to=@Format.DateIso(ToDate)&export=pdf">
+        <a class="btn-outline" href="/admin/reports/upcoming/download?format=pdf&from=@Format.DateIso(FromDate)&to=@Format.DateIso(ToDate)">
             <Icon Name="download" Size="16" />
-            <span>Export PDF</span>
+            <span>PDF</span>
+        </a>
+        <a class="btn-outline" href="/admin/reports/upcoming/download?format=csv&from=@Format.DateIso(FromDate)&to=@Format.DateIso(ToDate)">
+            <Icon Name="download" Size="16" />
+            <span>CSV</span>
         </a>
         <button type="button" class="btn-lime" onclick="window.print()">
             <Icon Name="printer" Size="16" />
@@ -21,10 +25,11 @@
     </Actions>
 </PageHeader>
 
-@if (Export == "pdf")
-{
-    <div class="alert alert-success no-print" role="status">PDF export queued for Upcoming check-ins / check-outs (UI preview).</div>
-}
+<ChipGroup Label="Quick range">
+    <FilterChip Text="1 week"  Href="@WeekHref"  Active="@IsWeekRange" />
+    <FilterChip Text="1 month" Href="@MonthHref" Active="@IsMonthRange" />
+    <FilterChip Text="1 year"  Href="@YearHref"  Active="@IsYearRange" />
+</ChipGroup>
 
 <FilterBar Action="/admin/reports/upcoming" ResetHref="/admin/reports/upcoming">
     <div class="field">
@@ -38,9 +43,9 @@
 </FilterBar>
 
 <div class="stat-grid">
-    <StatCard Label="Scheduled arrivals" Value="@ArrivalsCount.ToString()" />
+    <StatCard Label="Scheduled arrivals"   Value="@ArrivalsCount.ToString()" />
     <StatCard Label="Scheduled departures" Value="@DeparturesCount.ToString()" />
-    <StatCard Label="Total movements" Value="@_upcoming.Count.ToString()" />
+    <StatCard Label="Total movements"      Value="@_upcoming.Count.ToString()" />
 </div>
 
 <div class="table-wrap">
@@ -73,17 +78,25 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
-    [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
-    [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
+    [SupplyParameterFromQuery(Name = "to")]   public string? To   { get; set; }
 
     private IReadOnlyList<ReservationRowDto> _upcoming = [];
 
-    private DateOnly Today => HotelTime.Today(Clock);
+    private DateOnly Today    => HotelTime.Today(Clock);
     private DateOnly FromDate => DateOnly.TryParse(From, out var d) ? d : Today;
-    private DateOnly ToDate => DateOnly.TryParse(To, out var d) ? d : Today.AddDays(7);
+    private DateOnly ToDate   => DateOnly.TryParse(To,   out var d) ? d : Today.AddDays(7);
 
-    private int ArrivalsCount => _upcoming.Count(r => r.CheckInDate >= FromDate && r.CheckInDate <= ToDate);
+    private int ArrivalsCount   => _upcoming.Count(r => r.CheckInDate  >= FromDate && r.CheckInDate  <= ToDate);
     private int DeparturesCount => _upcoming.Count(r => r.CheckOutDate >= FromDate && r.CheckOutDate <= ToDate);
+
+    // pre-computed for chip Active
+    private bool IsWeekRange  => FromDate == Today && ToDate == Today.AddDays(6);
+    private bool IsMonthRange => FromDate == Today && ToDate == Today.AddMonths(1);
+    private bool IsYearRange  => FromDate == Today && ToDate == Today.AddYears(1);
+
+    private string WeekHref  => $"/admin/reports/upcoming?from={Format.DateIso(Today)}&to={Format.DateIso(Today.AddDays(6))}";
+    private string MonthHref => $"/admin/reports/upcoming?from={Format.DateIso(Today)}&to={Format.DateIso(Today.AddMonths(1))}";
+    private string YearHref  => $"/admin/reports/upcoming?from={Format.DateIso(Today)}&to={Format.DateIso(Today.AddYears(1))}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -93,13 +106,10 @@
 
         var combined = new Dictionary<long, ReservationRowDto>();
         if (arrTask.Result.Success && arrTask.Result.Value is not null)
-        {
             foreach (var r in arrTask.Result.Value) combined[r.ReservationId] = r;
-        }
         if (depTask.Result.Success && depTask.Result.Value is not null)
-        {
             foreach (var r in depTask.Result.Value) combined[r.ReservationId] = r;
-        }
+
         _upcoming = combined.Values.OrderBy(r => r.CheckInDate).ToList();
     }
 }

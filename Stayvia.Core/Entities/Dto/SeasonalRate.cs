@@ -11,6 +11,8 @@ namespace db1.Entities.Dto
         decimal BaseWeekDayRate,
         decimal BaseWeekEndRate,
         string Status,
+        DateTime? StatusChangedAt,
+        string? StatusReason,
         int Nights);
 
     public record SaveSeasonalRateRequest(

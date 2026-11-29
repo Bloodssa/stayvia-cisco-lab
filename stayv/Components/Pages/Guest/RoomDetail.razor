@@ -1,0 +1,159 @@
+@page "/my/rooms/{RoomId:long}"
+@using db1.Entities.Dto
+@using db1.Helpers
+@using db1.Services.Interfaces
+@inject IGuestPortalService PortalSvc
+@inject TimeProvider Clock
+
+<PageTitle>@(_detail is null ? "Room" : $"{_detail.RoomType.Name} · Room {_detail.Room.RoomNumber}") · @HotelInfo.Name</PageTitle>
+
+@if (!string.IsNullOrEmpty(_loadError) || _detail is null)
+{
+    <EmptyState IconName="bed" Title="Room not found" Text="@(_loadError ?? "This room does not exist.")">
+        <Action>
+            <a class="btn-outline" href="/my/rooms">Back to rooms</a>
+        </Action>
+    </EmptyState>
+}
+else
+{
+    var rm = _detail.Room;
+    var rt = _detail.RoomType;
+
+    <div style="margin-bottom: 14px;">
+        <a class="btn-outline btn-sm" href="/my/rooms">Back to rooms</a>
+    </div>
+
+    <div class="room-detail-layout">
+        <div class="room-detail-main">
+            <RoomGallery Images="@_detail.Images"
+                         RoomName="@($"{rt.Name} · Room {rm.RoomNumber}")"
+                         BaseUrl="@($"/my/rooms/{RoomId}")" />
+
+            <div style="margin-bottom: 16px;">
+                <h1 style="font-size: 28px;">@rt.Name</h1>
+                <p class="subtext" style="margin-top: 4px;">
+                    Room @rm.RoomNumber · Floor @rm.FloorNumber · up to @rt.MaxOccupancy guest(s)
+                </p>
+            </div>
+
+            <section class="room-detail-section">
+                <h2>What's included</h2>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                    @foreach (var amenity in HotelInfo.RoomAmenities(rt.Name))
+                    {
+                        <AmenityChip Text="@amenity" />
+                    }
+                </div>
+            </section>
+
+            <section class="room-detail-section">
+                <h2>Rates</h2>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Rate period</th>
+                                <th scope="col" class="num">Weekday (Sun–Thu)</th>
+                                <th scope="col" class="num">Weekend (Fri–Sat)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>Standard rate</strong></td>
+                                <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(rt.BaseWeekDayRate)</td>
+                                <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(rt.BaseWeekEndRate)</td>
+                            </tr>
+                            @foreach (var s in _detail.ScheduledSeasons)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@s.Name</strong>
+                                        <span class="table-sub">@Format.Date(s.StartDate) – @Format.Date(s.EndDate)</span>
+                                    </td>
+                                    <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Round(rt.BaseWeekDayRate * s.RateMultiplier, 2))</td>
+                                    <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Round(rt.BaseWeekEndRate * s.RateMultiplier, 2))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="room-detail-section">
+                <h2>Good to know</h2>
+                <div class="summary-rows">
+                    <div class="summary-row">
+                        <span class="subtext">Check-in</span>
+                        <span>@HotelInfo.CheckInTime</span>
+                    </div>
+                    <div class="summary-row">
+                        <span class="subtext">Check-out</span>
+                        <span>@HotelInfo.CheckOutTime</span>
+                    </div>
+                    <div class="summary-row">
+                        <span class="subtext">Cancellation</span>
+                        <span>@HotelInfo.CancellationNote</span>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <BookingCard FormAction="@($"/my/rooms/{RoomId}")"
+                     BookHref="@BookUrl"
+                     CheckIn="@CheckInParam"
+                     CheckOut="@CheckOutParam"
+                     Guests="@GuestCount"
+                     MaxOccupancy="@rt.MaxOccupancy"
+                     BaseWeekDayRate="@rt.BaseWeekDayRate"
+                     BaseWeekEndRate="@rt.BaseWeekEndRate"
+                     QuoteResult="@_detail.QuoteResult"
+                     OwnStayOverlap="@_detail.OwnStayOverlap" />
+    </div>
+}
+
+@code {
+    [Parameter] public long RoomId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "checkIn")] public string? CheckInParam { get; set; }
+    [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutParam { get; set; }
+    [SupplyParameterFromQuery(Name = "guests")] public int? Guests { get; set; }
+
+    private GuestRoomDetailDto? _detail;
+    private string? _loadError;
+
+    private DateOnly Today => HotelTime.Today(Clock);
+    private int GuestCount => Math.Clamp(Guests ?? 2, 1, 10);
+    private DateOnly? ParsedCheckIn => DateOnly.TryParse(CheckInParam, out var d) ? d : null;
+    private DateOnly? ParsedCheckOut => DateOnly.TryParse(CheckOutParam, out var d) ? d : null;
+    private bool HasValidDates =>
+        ParsedCheckIn.HasValue && ParsedCheckOut.HasValue &&
+        ParsedCheckIn.Value >= Today && ParsedCheckOut.Value > ParsedCheckIn.Value;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var res = await PortalSvc.GetRoomForGuestAsync(RoomId, ParsedCheckIn, ParsedCheckOut, Guests);
+        if (!res.Success)
+        {
+            _loadError = res.Error;
+            return;
+        }
+        _detail = res.Value;
+    }
+
+    private string BookUrl
+    {
+        get
+        {
+            var qs = new List<string>();
+            if (HasValidDates)
+            {
+                qs.Add($"checkIn={Format.DateIso(ParsedCheckIn!.Value)}");
+                qs.Add($"checkOut={Format.DateIso(ParsedCheckOut!.Value)}");
+            }
+            if (Guests.HasValue) qs.Add($"guests={GuestCount}");
+            return qs.Count == 0 ? $"/book/{RoomId}" : $"/book/{RoomId}?{string.Join("&", qs)}";
+        }
+    }
+}
+

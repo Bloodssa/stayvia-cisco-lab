@@ -1,58 +1,129 @@
-@page "/bookings/{Id:long}"
-@layout PublicLayout
-@attribute [Authorize(Roles = UserRoles.Guest)]
-@using Microsoft.AspNetCore.Authorization
+@page "/my/bookings/{Id:long}"
 @using db1.Entities.Dto
 @using db1.Entities.Enums
-@using db1.Helpers
 @using db1.Services.Interfaces
 @using stayv.Security
+@inject IGuestPortalService PortalSvc
 @inject IStayService StaySvc
 @inject IServiceRequestService ServiceRequestSvc
-@inject IHotelServiceService ServiceSvc
-@inject TimeProvider Clock
 @inject NavigationManager Nav
 
-<PageTitle>Booking #@Id · @HotelInfo.Name</PageTitle>
+<PageTitle>Reservation #@Id · @HotelInfo.Name</PageTitle>
 
-@if (_bill is null)
+@if (_details is null)
 {
-    <PageHeader Title="Booking not found" Subtitle="This reservation does not exist or belongs to another account.">
+    <PageHeader Title="Reservation not found" Subtitle="This reservation does not exist or belongs to another account.">
         <Actions>
-            <a class="btn-outline" href="/bookings">Back to my bookings</a>
+            <a class="btn-outline" href="/my/bookings">Back to bookings</a>
         </Actions>
     </PageHeader>
-    <EmptyState IconName="calendar" Title="No matching booking" Text="@(_loadError ?? "Check your bookings list and try again.")" />
+    <EmptyState IconName="calendar" Title="No matching reservation" Text="@(_loadError ?? "Check your bookings list and try again.")" />
 }
 else
 {
-    var r = _bill.Reservation;
-    <PageHeader Title="@($"Booking #{r.ReservationId}")" Subtitle="@($"Requested {Format.Date(r.DateBooked)} · Room {r.RoomNumber} ({r.RoomTypeName})")">
+    var bill = _details.Bill;
+    var r = bill.Reservation;
+
+    <PageHeader Title="@($"Reservation #{r.ReservationId}")"
+                Subtitle="@($"Requested {Format.Date(r.DateBooked)} · {r.RoomTypeName}")">
         <Actions>
-            <StatusBadge Status="@r.Status" />
-            @if (CanCancel)
+            <StatusBadge Status="@r.Status" Audience="guest" />
+            <a class="btn-outline" href="/my/bookings/@Id/statement">
+                <Icon Name="printer" Size="16" />
+                <span>Print statement</span>
+            </a>
+            @if (_details.CanCancel)
             {
-                <a class="btn-ghost-danger" href="/bookings/@Id?modal=cancel">Cancel booking</a>
+                <a class="btn-ghost-danger" href="/my/bookings/@Id?modal=cancel">Cancel booking</a>
             }
-            <a class="btn-outline" href="/bookings">All bookings</a>
+            <a class="btn-outline" href="/my/bookings">All bookings</a>
         </Actions>
     </PageHeader>
 
+    @* Status timeline *@
+    <div class="stay-timeline" aria-label="Reservation progress">
+        @if (r.Status == ReservationStatuses.Cancelled)
+        {
+            <div class="timeline-step is-done">
+                <span class="timeline-dot"></span>
+                <span>Requested · @Format.Date(r.DateBooked)</span>
+            </div>
+            <div class="timeline-line"></div>
+            <div class="timeline-step is-cancelled">
+                <span class="timeline-dot"></span>
+                <span>Cancelled</span>
+            </div>
+        }
+        else
+        {
+            int stage = r.Status switch
+            {
+                ReservationStatuses.Pending => 0,
+                ReservationStatuses.Confirmed => 1,
+                ReservationStatuses.CheckedIn => 2,
+                ReservationStatuses.CheckedOut => 3,
+                _ => 0
+            };
+
+            <div class="timeline-step @(stage == 0 ? "is-current" : "is-done")">
+                <span class="timeline-dot"></span>
+                <span>Requested</span>
+            </div>
+            <div class="timeline-line"></div>
+            <div class="timeline-step @(stage == 1 ? "is-current" : stage > 1 ? "is-done" : null)">
+                <span class="timeline-dot"></span>
+                <span>Confirmed</span>
+            </div>
+            <div class="timeline-line"></div>
+            <div class="timeline-step @(stage == 2 ? "is-current" : stage > 2 ? "is-done" : null)">
+                <span class="timeline-dot"></span>
+                <span>Checked in</span>
+            </div>
+            <div class="timeline-line"></div>
+            <div class="timeline-step @(stage == 3 ? "is-current" : null)">
+                <span class="timeline-dot"></span>
+                <span>Completed</span>
+            </div>
+        }
+    </div>
+
+    @* Room photos *@
+    <RoomGallery Images="@_details.Photos"
+                 RoomName="@($"{r.RoomTypeName} · Room {r.RoomNumber}")"
+                 BaseUrl="@($"/my/bookings/{Id}")" />
+
     <div class="stack-lg">
         <section class="panel">
-            <h2>Stay details</h2>
+            <h2>Stay &amp; room</h2>
             <div class="summary-rows">
                 <div class="summary-row">
                     <span class="subtext">Room</span>
-                    <strong>Room @r.RoomNumber · @r.RoomTypeName</strong>
+                    <strong>
+                        @r.RoomTypeName
+                        @if (r.Status != ReservationStatuses.Pending)
+                        {
+                            <text> · Room @r.RoomNumber</text>
+                        }
+                        @if (_details.Room is not null)
+                        {
+                            <text> · Floor @_details.Room.FloorNumber</text>
+                        }
+                    </strong>
                 </div>
+                @if (_details.RoomType is not null)
+                {
+                    <div class="summary-row">
+                        <span class="subtext">Capacity</span>
+                        <span>Up to @_details.RoomType.MaxOccupancy guest(s)</span>
+                    </div>
+                }
                 <div class="summary-row">
                     <span class="subtext">Check-in</span>
-                    <span>@Format.Date(r.CheckInDate)</span>
+                    <span>@Format.DateWithDay(r.CheckInDate) · @HotelInfo.CheckInTime</span>
                 </div>
                 <div class="summary-row">
                     <span class="subtext">Check-out</span>
-                    <span>@Format.Date(r.CheckOutDate) (@r.Nights night(s))</span>
+                    <span>@Format.DateWithDay(r.CheckOutDate) · @HotelInfo.CheckOutTime (@r.Nights night(s))</span>
                 </div>
                 <div class="summary-row">
                     <span class="subtext">Guests</span>
@@ -61,7 +132,7 @@ else
                 @if (!string.IsNullOrWhiteSpace(r.Notes))
                 {
                     <div class="summary-row">
-                        <span class="subtext">Notes</span>
+                        <span class="subtext">Your note</span>
                         <span>@r.Notes</span>
                     </div>
                 }
@@ -69,67 +140,17 @@ else
         </section>
 
         <section class="panel">
-            <h2>Nightly charges</h2>
-            <div class="table-wrap">
-                <table class="table">
-                    <thead>
-                        <tr>
-                            <th scope="col">Night</th>
-                            <th scope="col">Rate type</th>
-                            <th scope="col" class="num">Rate</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var n in _bill.Nights)
-                        {
-                            <tr>
-                                <td>@Format.Date(n.Date)</td>
-                                <td>@n.Kind</td>
-                                <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(n.Rate)</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
+                <h2 style="margin: 0;">Services</h2>
+                @if (_details.CanRequestService)
+                {
+                    <a class="btn-lime btn-sm" href="/my/services?reservation=@r.ReservationId">Request a service</a>
+                }
             </div>
-        </section>
 
-        <section class="panel">
-            <h2>Add-on services</h2>
-
-            @if (r.Status is ReservationStatuses.Confirmed or ReservationStatuses.CheckedIn)
+            @if (_details.ServiceRequests.Count == 0)
             {
-                <form method="post" @formname="guest-add-service" @onsubmit="HandleRequestService" style="margin-bottom: 16px;">
-                    <AntiforgeryToken />
-                    <div class="form-grid">
-                        <div class="field">
-                            <label for="gs-svc">Request a service</label>
-                            <select id="gs-svc" name="ServiceForm.ServiceId" class="input">
-                                @foreach (var svc in _services)
-                                {
-                                    <option value="@svc.ServiceId" selected="@(ServiceForm.ServiceId == svc.ServiceId)">
-                                        @svc.Name (@Format.Money(svc.Price))
-                                    </option>
-                                }
-                            </select>
-                        </div>
-                        <div class="field">
-                            <label for="gs-qty">Quantity</label>
-                            <input id="gs-qty" name="ServiceForm.Quantity" type="number" min="1" max="20" class="input" value="@ServiceForm.Quantity" />
-                        </div>
-                    </div>
-                    <div class="field" style="margin-top: 10px;">
-                        <label for="gs-notes">Notes (optional)</label>
-                        <input id="gs-notes" name="ServiceForm.Notes" type="text" maxlength="255" class="input" value="@ServiceForm.Notes" placeholder="Preferred time or instructions" />
-                    </div>
-                    <div style="margin-top: 12px;">
-                        <button type="submit" class="btn-lime btn-sm">Request service</button>
-                    </div>
-                </form>
-            }
-
-            @if (_bill.AddOns.Count == 0)
-            {
-                <p class="subtext">No add-on services requested.</p>
+                <p class="subtext">No add-on services requested for this stay.</p>
             }
             else
             {
@@ -145,25 +166,26 @@ else
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var item in _bill.AddOns)
+                            @foreach (var item in _details.ServiceRequests)
                             {
+                                var line = item.Line;
                                 <tr>
                                     <td>
-                                        <strong>@item.ServiceName</strong>
-                                        @if (!string.IsNullOrWhiteSpace(item.Notes))
+                                        <strong>@line.ServiceName</strong>
+                                        @if (!string.IsNullOrWhiteSpace(line.Notes))
                                         {
-                                            <span class="table-sub">@item.Notes</span>
+                                            <span class="table-sub">@line.Notes</span>
                                         }
                                     </td>
-                                    <td class="num">@item.Quantity</td>
-                                    <td><StatusBadge Status="@item.Status" /></td>
-                                    <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(item.Subtotal)</td>
+                                    <td class="num">@line.Quantity</td>
+                                    <td><StatusBadge Status="@line.Status" Audience="guest" Kind="service" /></td>
+                                    <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(line.Subtotal)</td>
                                     <td class="actions-col">
-                                        @if (item.Status == ServiceRequestStatuses.Pending)
+                                        @if (item.CanCancel)
                                         {
                                             <form method="post"
-                                                  @formname="@($"cancel-svc-{item.ReservationServiceId}")"
-                                                  @onsubmit="() => HandleCancelService(item.ReservationServiceId)">
+                                                  @formname="@($"cancel-svc-{line.ReservationServiceId}")"
+                                                  @onsubmit="() => HandleCancelService(line.ReservationServiceId)">
                                                 <AntiforgeryToken />
                                                 <button type="submit" class="btn-ghost-danger btn-sm">Cancel request</button>
                                             </form>
@@ -178,37 +200,96 @@ else
         </section>
 
         <section class="panel">
-            <h2>Bill summary</h2>
+            <h2>Bill &amp; payments</h2>
+
+            <div class="table-wrap" style="margin-bottom: 16px;">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Night</th>
+                            <th scope="col">Rate type</th>
+                            <th scope="col" class="num">Rate</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var n in bill.Nights)
+                        {
+                            <tr>
+                                <td>@Format.DateWithDay(n.Date)</td>
+                                <td>@n.Kind</td>
+                                <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(n.Rate)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (bill.Payments.Count > 0)
+            {
+                <h3 style="font-size: 15px; margin: 16px 0 8px;">Payments recorded</h3>
+                <div class="table-wrap" style="margin-bottom: 16px;">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Date</th>
+                                <th scope="col">Type</th>
+                                <th scope="col">Method</th>
+                                <th scope="col" class="num">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in bill.Payments)
+                            {
+                                <tr>
+                                    <td>@Format.Date(p.PaymentDate)</td>
+                                    <td>@p.PaymentName</td>
+                                    <td>@StatusLabels.PaymentMethod(p.PaymentMethod)</td>
+                                    <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(p.AmountPaid)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
             <div class="summary-rows">
                 <div class="summary-row muted">
                     <span>Room charges</span>
-                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.RoomCharges)</span>
+                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(bill.RoomCharges)</span>
                 </div>
                 <div class="summary-row muted">
                     <span>Approved add-ons</span>
-                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.ApprovedAddOns)</span>
+                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(bill.ApprovedAddOns)</span>
                 </div>
                 <div class="summary-row">
-                    <strong>Grand total</strong>
-                    <strong style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.GrandTotal)</strong>
+                    <strong>Total</strong>
+                    <strong style="font-variant-numeric: tabular-nums;">@Format.Money(bill.GrandTotal)</strong>
                 </div>
                 <div class="summary-row muted">
-                    <span>Total paid</span>
-                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.TotalPaid)</span>
+                    <span>Paid</span>
+                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(bill.TotalPaid)</span>
                 </div>
                 <div class="summary-row total">
-                    <span>Remaining balance</span>
-                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Max(0m, _bill.Balance))</span>
+                    <span>Balance due</span>
+                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Max(0m, bill.Balance))</span>
                 </div>
             </div>
         </section>
     </div>
 
-    @if (Modal == "cancel" && CanCancel)
+    @if (Modal == "cancel" && _details.CanCancel)
     {
-        <Modal Title="Cancel booking" CloseHref="@($"/bookings/{Id}")" Size="sm">
+        <Modal Title="Cancel booking" CloseHref="@($"/my/bookings/{Id}")" Size="sm">
             <ChildContent>
-                <p>Cancel <strong>Booking #@Id</strong> (Room @r.RoomNumber, @Format.Date(r.CheckInDate) – @Format.Date(r.CheckOutDate))?</p>
+                <p>
+                    Cancel <strong>Reservation #@Id</strong> (@r.RoomTypeName, @Format.DateWithDay(r.CheckInDate) – @Format.DateWithDay(r.CheckOutDate))?
+                </p>
+                @if (bill.TotalPaid > 0)
+                {
+                    <div class="alert" style="margin-top: 10px;">
+                        You have paid @Format.Money(bill.TotalPaid) toward this booking. Our front desk will process any applicable refund.
+                    </div>
+                }
                 <form id="guest-cancel-form" method="post" @formname="guest-cancel-form" @onsubmit="HandleCancelBooking" style="margin-top: 12px;">
                     <AntiforgeryToken />
                     <div class="field">
@@ -218,7 +299,7 @@ else
                 </form>
             </ChildContent>
             <Footer>
-                <a class="btn-outline" href="/bookings/@Id">Keep booking</a>
+                <a class="btn-outline" href="/my/bookings/@Id">Keep booking</a>
                 <button type="submit" form="guest-cancel-form" class="btn-danger">Cancel booking</button>
             </Footer>
         </Modal>
@@ -231,51 +312,20 @@ else
     [Parameter] public long Id { get; set; }
     [SupplyParameterFromQuery(Name = "modal")] public string? Modal { get; set; }
 
-    [SupplyParameterFromForm(FormName = "guest-add-service")] public GuestServiceFormModel ServiceForm { get; set; } = new();
     [SupplyParameterFromForm(FormName = "guest-cancel-form")] public string? CancelReason { get; set; }
 
-    private ReservationBill? _bill;
-    private IReadOnlyList<ServiceListItem> _services = [];
+    private GuestBookingDetailsDto? _details;
     private string? _loadError;
-
-    private DateOnly Today => HotelTime.Today(Clock);
-    private bool CanCancel => _bill is not null
-        && _bill.Reservation.Status is ReservationStatuses.Pending or ReservationStatuses.Confirmed
-        && Today < _bill.Reservation.CheckInDate;
 
     protected override async Task OnInitializedAsync()
     {
-        var billTask = StaySvc.GetBillAsync(Id);
-        var svcTask = ServiceSvc.GetAllAsync();
-        await Task.WhenAll(billTask, svcTask);
-
-        if (!billTask.Result.Success || billTask.Result.Value is null)
+        var result = await PortalSvc.GetBookingDetailsAsync(Id);
+        if (!result.Success)
         {
-            _loadError = billTask.Result.Error;
+            _loadError = result.Error;
             return;
         }
-        _bill = billTask.Result.Value;
-
-        if (svcTask.Result.Success && svcTask.Result.Value is not null)
-        {
-            _services = svcTask.Result.Value;
-            if (ServiceForm.ServiceId == 0 && _services.Count > 0)
-                ServiceForm.ServiceId = _services[0].ServiceId;
-        }
-        if (ServiceForm.Quantity <= 0) ServiceForm.Quantity = 1;
-    }
-
-    private async Task HandleRequestService()
-    {
-        var result = await ServiceRequestSvc.RequestAsync(Id, ServiceForm.ServiceId, ServiceForm.Quantity, ServiceForm.Notes);
-        if (HttpContext is not null)
-        {
-            if (result.Success)
-                FlashMessages.Set(HttpContext, "success", "Service request sent to the front desk.");
-            else
-                FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not send service request.");
-        }
-        Nav.NavigateTo($"/bookings/{Id}");
+        _details = result.Value;
     }
 
     private async Task HandleCancelService(long reservationServiceId)
@@ -288,7 +338,7 @@ else
             else
                 FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not cancel request.");
         }
-        Nav.NavigateTo($"/bookings/{Id}");
+        Nav.NavigateTo($"/my/bookings/{Id}");
     }
 
     private async Task HandleCancelBooking()
@@ -301,14 +351,6 @@ else
             else
                 FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not cancel booking.");
         }
-        Nav.NavigateTo($"/bookings/{Id}");
-    }
-
-    public sealed class GuestServiceFormModel
-    {
-        public long ServiceId { get; set; }
-        public int Quantity { get; set; } = 1;
-        public string? Notes { get; set; }
+        Nav.NavigateTo($"/my/bookings/{Id}");
     }
 }
-

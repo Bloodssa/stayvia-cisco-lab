@@ -11,6 +11,7 @@ namespace db1.Repositories.Interfaces
         Task<IReadOnlyList<SeasonalRate>> FindOverlapsAsync(long roomTypeId, DateOnly start, DateOnly end, long? excludeId = null);
         Task<IReadOnlyList<long>> CreateManyAsync(IEnumerable<SeasonalRate> rates);
         Task<bool> UpdateAsync(SeasonalRate rate);
+        Task<bool> UpdateStatusAsync(long id, string status, DateTime? changedAt, string? reason);
         Task<bool> DeleteAsync(long id);
     }
 }

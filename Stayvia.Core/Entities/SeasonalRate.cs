@@ -11,5 +11,8 @@ namespace db1.Entities
         public DateOnly StartDate { get; set; }
         public DateOnly EndDate { get; set; }
         public decimal RateMultiplier { get; set; }
+        public string Status { get; set; } = Enums.SeasonalRateStatuses.Scheduled;
+        public DateTime? StatusChangedAt { get; set; }
+        public string? StatusReason { get; set; }
     }
 }
