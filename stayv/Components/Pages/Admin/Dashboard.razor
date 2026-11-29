@@ -1,4 +1,5 @@
 ﻿@page "/admin"
+@inject MockStore Store
 
 <PageTitle>Overview · Stayvia</PageTitle>
 
@@ -10,13 +11,113 @@
 </PageHeader>
 
 <div class="stat-grid">
-    <StatCard Label="Occupancy today" Value="—" Hint="Rooms occupied / total" />
-    <StatCard Label="Reservations this month" Value="—" />
-    <StatCard Label="Revenue this month" Value="—" />
-    <StatCard Label="Outstanding balances" Value="—" />
+    <StatCard Label="Occupancy today" Value="@($"{OccupancyPercent:0}%")" Hint="@($"{OccupiedRooms} / {Store.Rooms.Count} rooms occupied")" />
+    <StatCard Label="Reservations this month" Value="@MonthReservations.Count.ToString()" Hint="Active &amp; completed" />
+    <StatCard Label="Revenue this month" Value="@Format.Money(MonthRevenue)" Hint="Collected payments" />
+    <StatCard Label="Outstanding balances" Value="@Format.Money(OutstandingBalances)" Hint="Across open stays" />
+</div>
+
+<div class="dash-grid">
+    <section class="panel">
+        <h2>Revenue by room type</h2>
+        <div class="bar-list">
+            @foreach (var item in RevenueByRoomType)
+            {
+                var pct = MaxTypeRevenue > 0 ? (int)Math.Round((item.Revenue / MaxTypeRevenue) * 100m) : 0;
+                <div class="bar-item">
+                    <div class="bar-head">
+                        <span>@item.Name</span>
+                        <span>@Format.Money(item.Revenue)</span>
+                    </div>
+                    <div class="bar-track" aria-hidden="true">
+                        <div class="bar-fill" style="width: @(pct)%;"></div>
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-head">
+            <h2>Room status</h2>
+            <a class="btn-outline btn-sm" href="/admin/rooms">View rooms</a>
+        </div>
+        <div class="summary-rows">
+            <div class="summary-row">
+                <span><StatusBadge Status="Available" /></span>
+                <strong>@AvailableRooms rooms</strong>
+            </div>
+            <div class="summary-row">
+                <span><StatusBadge Status="Occupied" /></span>
+                <strong>@OccupiedRooms rooms</strong>
+            </div>
+            <div class="summary-row">
+                <span><StatusBadge Status="Maintenance" /></span>
+                <strong>@MaintenanceRooms rooms</strong>
+            </div>
+        </div>
+    </section>
 </div>
 
 <section class="panel">
-    <h2>Revenue by room type</h2>
-    <p class="empty-state">No data yet.</p>
+    <div class="panel-head">
+        <h2>Recent reservations</h2>
+        <a class="btn-outline btn-sm" href="/frontdesk/reservations">All reservations</a>
+    </div>
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Res #</th>
+                    <th scope="col">Guest</th>
+                    <th scope="col">Room</th>
+                    <th scope="col">Check-in</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="num">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Store.Reservations.OrderByDescending(x => x.date_booked).ThenByDescending(x => x.reservation_id).Take(5))
+                {
+                    var guest = Store.GetUser(r.user_id);
+                    var room = Store.GetRoom(r.room_id);
+                    <tr>
+                        <td><a href="/frontdesk/reservations/@r.reservation_id"><strong>#@r.reservation_id</strong></a></td>
+                        <td>@(guest?.full_name ?? "Guest")</td>
+                        <td>Room @(room?.room_number ?? "—")</td>
+                        <td>@Format.Date(r.check_in_date)</td>
+                        <td><StatusBadge Status="@r.status" /></td>
+                        <td class="num">@Format.Money(r.total_amount)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
 </section>
+
+@code {
+    private int AvailableRooms => Store.Rooms.Count(r => r.status == "Available");
+    private int OccupiedRooms => Store.Rooms.Count(r => r.status == "Occupied");
+    private int MaintenanceRooms => Store.Rooms.Count(r => r.status == "Maintenance");
+    private double OccupancyPercent => Store.Rooms.Count == 0 ? 0 : (OccupiedRooms * 100.0) / Store.Rooms.Count;
+
+    private IReadOnlyList<ReservationRow> MonthReservations => Store.Reservations
+        .Where(r => r.status != "Cancelled")
+        .ToList();
+
+    private decimal MonthRevenue => Store.Payments.Sum(p => p.amount_paid);
+    private decimal OutstandingBalances => MonthReservations.Sum(r => Store.GetBalance(r));
+
+    private IReadOnlyList<(string Name, decimal Revenue)> RevenueByRoomType => Store.RoomTypes
+        .Select(rt =>
+        {
+            var rev = Store.Reservations
+                .Where(r => r.status != "Cancelled" && Store.GetRoom(r.room_id)?.room_type_id == rt.room_type_id)
+                .Sum(r => r.total_amount);
+            return (rt.name, rev);
+        })
+        .OrderByDescending(x => x.rev)
+        .ToList();
+
+    private decimal MaxTypeRevenue => RevenueByRoomType.Count == 0 ? 0 : RevenueByRoomType.Max(x => x.Revenue);
+}

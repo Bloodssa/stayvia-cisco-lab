@@ -1,4 +1,604 @@
 ﻿@page "/"
 @layout PublicLayout
+@inject MockStore Store
+@inject IWebHostEnvironment Env
 
-<PageTitle>Stayvia</PageTitle>
+<PageTitle>@HotelInfo.Name · @HotelInfo.Address</PageTitle>
+
+@* 1. HERO *@
+<section id="home" class="hero-section">
+    <div class="hero-frame">
+        @if (HasHomeImage("hero.jpg", out var heroSrc))
+        {
+            <img class="hero-img"
+                 src="@heroSrc"
+                 alt="@HotelInfo.Name exterior in Lahug, Cebu City"
+                 loading="eager" />
+        }
+        else
+        {
+            <div class="hero-placeholder">
+                <Icon Name="building" Size="32" />
+                <span>@HotelInfo.Name · Lahug, Cebu City</span>
+            </div>
+        }
+
+        <div class="hero-panel">
+            <span class="hero-eyebrow">CEBU CITY · SINCE @HotelInfo.YearOpened</span>
+            <h1>A quiet stay in the middle of Cebu</h1>
+            <p>@HotelInfo.Tagline Check-in @HotelInfo.CheckInTime, check-out @HotelInfo.CheckOutTime.</p>
+            <div class="hero-actions">
+                <a class="btn-lime" href="/rooms">Book Your Stay</a>
+                <a class="btn-hero-outline" href="#rooms">Explore Rooms</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+@* 2. ROOM SEARCH *@
+<div class="home-search-wrap">
+    <div class="home-search-card">
+        <form method="get" action="/rooms" class="home-search-grid">
+            <div class="field">
+                <label for="home-checkin">Check-in</label>
+                <input id="home-checkin"
+                       name="checkIn"
+                       type="date"
+                       class="input"
+                       min="@Format.DateIso(Store.Today)" />
+            </div>
+            <div class="field">
+                <label for="home-checkout">Check-out</label>
+                <input id="home-checkout"
+                       name="checkOut"
+                       type="date"
+                       class="input"
+                       min="@Format.DateIso(Store.Today.AddDays(1))" />
+            </div>
+            <div class="field">
+                <label for="home-guests">Guests</label>
+                <input id="home-guests"
+                       name="guests"
+                       type="number"
+                       min="1"
+                       max="6"
+                       value="2"
+                       class="input" />
+            </div>
+            <div class="field">
+                <label for="home-type">Room type</label>
+                <select id="home-type" name="type" class="input">
+                    <option value="">All room types</option>
+                    @foreach (var rt in Store.RoomTypes)
+                    {
+                        <option value="@rt.room_type_id">@rt.name</option>
+                    }
+                </select>
+            </div>
+            <button type="submit" class="btn-lime" style="height: var(--control-height);">Search</button>
+        </form>
+    </div>
+
+    <div class="home-search-chips">
+        <ChipGroup Label="Browse by room type">
+            <FilterChip Text="All rooms" IconName="grid" Href="/rooms" Active="false" />
+            @foreach (var rt in Store.RoomTypes)
+            {
+                <FilterChip Text="@rt.name"
+                            IconName="@IconForRoomType(rt.name)"
+                            Href="@($"/rooms?type={rt.room_type_id}")"
+                            Active="false" />
+            }
+        </ChipGroup>
+    </div>
+</div>
+
+@* 3. FEATURED ROOMS *@
+<section id="rooms" class="home-section">
+    <SectionHeader Label="ROOMS"
+                   Title="Featured rooms"
+                   Text="Twelve rooms across four types. Weekday rates apply Sun–Thu; weekend rates apply Fri–Sat.">
+        <Action>
+            <a class="section-link" href="/rooms">
+                <span>View all rooms</span>
+                <Icon Name="arrow-right" Size="16" />
+            </a>
+        </Action>
+    </SectionHeader>
+
+    <div class="feature-rail">
+        @foreach (var rt in Store.RoomTypes)
+        {
+            var repRoom = Store.Rooms.FirstOrDefault(r => r.room_type_id == rt.room_type_id);
+            var href = repRoom is not null ? $"/rooms/{repRoom.room_id}" : $"/rooms?type={rt.room_type_id}";
+            var lowest = Pricing.LowestCurrentRate(rt, Store.SeasonalRates, Store.Today);
+            var tag = FeaturedTag(rt);
+            var photo = repRoom is not null ? GetRoomPhoto(repRoom.room_id) : null;
+
+            <RoomFeatureCard Href="@href"
+                             Title="@rt.name"
+                             Meta="@($"Up to {rt.max_occupancy} guest(s) · {HotelInfo.BedSummary(rt.name)}")"
+                             PricePerNight="@lowest"
+                             ImageUrl="@photo"
+                             Tag="@tag"
+                             Amenities="@HotelInfo.RoomAmenities(rt.name)" />
+        }
+    </div>
+</section>
+
+@* 4. BROWSE ALL ROOMS *@
+<section id="browse" class="home-section">
+    <SectionHeader Label="ALL ROOMS"
+                   Title="Browse all rooms"
+                   Text="Filter by room type, party size, or nightly rate." />
+
+    <div class="browse-toolbar">
+        <div class="browse-chips">
+            <details class="chip-dropdown">
+                <summary class="chip @(Type.HasValue ? "is-active" : null)">
+                    <span>@(SelectedTypeName ?? "Room type")</span>
+                    <Icon Name="chevron-down" Size="16" />
+                </summary>
+                <div class="chip-menu">
+                    <a class="@(!Type.HasValue ? "is-selected" : null)" href="@BrowseUrl(null, Guests, Price, Sort)">All room types</a>
+                    @foreach (var rt in Store.RoomTypes)
+                    {
+                        var rtId = (int)rt.room_type_id;
+                        <a class="@(Type == rtId ? "is-selected" : null)" href="@BrowseUrl(rtId, Guests, Price, Sort)">@rt.name</a>
+                    }
+                </div>
+            </details>
+
+            <details class="chip-dropdown">
+                <summary class="chip @(Guests.HasValue ? "is-active" : null)">
+                    <span>@(Guests.HasValue ? $"{Guests.Value}+ guests" : "Guests")</span>
+                    <Icon Name="chevron-down" Size="16" />
+                </summary>
+                <div class="chip-menu">
+                    <a class="@(!Guests.HasValue ? "is-selected" : null)" href="@BrowseUrl(Type, null, Price, Sort)">Any party size</a>
+                    @foreach (var count in new[] { 1, 2, 3, 4 })
+                    {
+                        <a class="@(Guests == count ? "is-selected" : null)" href="@BrowseUrl(Type, count, Price, Sort)">@count+ guest(s)</a>
+                    }
+                </div>
+            </details>
+
+            <details class="chip-dropdown">
+                <summary class="chip @(!string.IsNullOrWhiteSpace(Price) ? "is-active" : null)">
+                    <span>@PriceLabel</span>
+                    <Icon Name="chevron-down" Size="16" />
+                </summary>
+                <div class="chip-menu">
+                    <a class="@(string.IsNullOrWhiteSpace(Price) ? "is-selected" : null)" href="@BrowseUrl(Type, Guests, null, Sort)">Any price</a>
+                    <a class="@(Price == "under3k" ? "is-selected" : null)" href="@BrowseUrl(Type, Guests, "under3k", Sort)">Under ₱3,000</a>
+                    <a class="@(Price == "3kto5k" ? "is-selected" : null)" href="@BrowseUrl(Type, Guests, "3kto5k", Sort)">₱3,000 – ₱5,000</a>
+                    <a class="@(Price == "over5k" ? "is-selected" : null)" href="@BrowseUrl(Type, Guests, "over5k", Sort)">₱5,000+</a>
+                </div>
+            </details>
+
+            @if (HasBrowseFilter)
+            {
+                <a class="section-link" href="/#browse">Clear</a>
+            }
+        </div>
+
+        <form method="get" action="/#browse" class="sort-form">
+            @if (Type.HasValue)
+            {
+                <input type="hidden" name="type" value="@Type.Value" />
+            }
+            @if (Guests.HasValue)
+            {
+                <input type="hidden" name="guests" value="@Guests.Value" />
+            }
+            @if (!string.IsNullOrWhiteSpace(Price))
+            {
+                <input type="hidden" name="price" value="@Price" />
+            }
+            <label for="browse-sort">Sort by</label>
+            <select id="browse-sort" name="sort" class="input" onchange="this.form.submit()">
+                <option value="recommended" selected="@(SortValue == "recommended")">Recommended</option>
+                <option value="price-asc" selected="@(SortValue == "price-asc")">Price: low to high</option>
+                <option value="price-desc" selected="@(SortValue == "price-desc")">Price: high to low</option>
+                <option value="guests-desc" selected="@(SortValue == "guests-desc")">Most guests</option>
+            </select>
+        </form>
+    </div>
+
+    @if (FilteredRooms.Count == 0)
+    {
+        <EmptyState IconName="bed" Title="No matching rooms" Text="Try clearing one of the filters above or view the full room directory.">
+            <Action>
+                <a class="btn-outline" href="/#browse">Reset filters</a>
+            </Action>
+        </EmptyState>
+    }
+    else
+    {
+        <div class="compact-room-grid">
+            @foreach (var item in FilteredRooms.Take(6))
+            {
+                <RoomListCard Href="@($"/rooms/{item.Room.room_id}")"
+                              Title="@item.RoomType.name"
+                              RoomNumber="@item.Room.room_number"
+                              Facts="@($"Up to {item.RoomType.max_occupancy} guest(s) · {HotelInfo.BedSummary(item.RoomType.name)} · Floor {item.Room.floor_number}")"
+                              CurrentPrice="@item.CurrentRate"
+                              OriginalPrice="@item.OriginalRate"
+                              ImageUrl="@GetRoomPhoto(item.Room.room_id)" />
+            }
+        </div>
+
+        <div class="browse-more">
+            <a class="btn-outline" href="/rooms">Browse all rooms (@Store.Rooms.Count)</a>
+        </div>
+    }
+</section>
+
+@* 5. SEASONAL OFFERS *@
+<section id="offers" class="home-section">
+    <SectionHeader Label="RATES &amp; SEASONS"
+                   Title="Seasonal offers"
+                   Text="Live seasonal adjustments set by our front desk. Discounts and peak periods apply automatically to matching dates." />
+
+    @if (VisibleSeasons.Count == 0)
+    {
+        <EmptyState IconName="tag"
+                    Title="No special rates right now"
+                    Text="Regular weekday and weekend rates apply." />
+
+        <div class="table-wrap" style="margin-top: 16px;">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Room type</th>
+                        <th>Max guests</th>
+                        <th>Weekday (Sun–Thu)</th>
+                        <th>Weekend (Fri–Sat)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var rt in Store.RoomTypes)
+                    {
+                        <tr>
+                            <td><strong>@rt.name</strong></td>
+                            <td>@rt.max_occupancy</td>
+                            <td style="font-variant-numeric: tabular-nums;">@Format.Money(rt.base_week_day_rate)</td>
+                            <td style="font-variant-numeric: tabular-nums;">@Format.Money(rt.base_week_end_rate)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="offers-grid">
+            @foreach (var s in VisibleSeasons)
+            {
+                var rt = Store.GetRoomType(s.room_type_id);
+                if (rt is null) continue;
+                var status = Store.GetSeasonalStatus(s);
+                var checkInDate = s.start_date < Store.Today ? Store.Today : s.start_date;
+                var checkDatesHref = $"/rooms?checkIn={Format.DateIso(checkInDate)}&checkOut={Format.DateIso(checkInDate.AddDays(2))}&type={rt.room_type_id}";
+
+                <OfferCard SeasonName="@s.name"
+                           RoomTypeName="@rt.name"
+                           Status="@status"
+                           StartDate="@s.start_date"
+                           EndDate="@s.end_date"
+                           RateMultiplier="@s.rate_multiplier"
+                           BaseWeekdayRate="@rt.base_week_day_rate"
+                           CheckDatesHref="@checkDatesHref" />
+            }
+        </div>
+    }
+</section>
+
+@* 6. AMENITIES & FACILITIES *@
+<section id="amenities" class="home-section">
+    <div class="split-grid">
+        <SectionHeader Label="AMENITIES"
+                       Title="Amenities &amp; facilities"
+                       Text="@($"Included with every stay at {HotelInfo.Name}.")" />
+
+        <div class="facilities-grid">
+            @foreach (var f in HotelInfo.Facilities)
+            {
+                <AmenityChip IconName="@f.IconName" Text="@f.Label" />
+            }
+        </div>
+    </div>
+
+    <div class="addons-block">
+        <div class="addons-head">
+            <h3>Add-on services</h3>
+            <span class="subtext">Request add-ons after your booking is confirmed.</span>
+        </div>
+
+        <ul class="addons-list">
+            @foreach (var svc in Store.Services)
+            {
+                <li class="addons-row">
+                    <span class="addons-name">
+                        <Icon Name="@IconForService(svc.name)" Size="16" />
+                        <span>@svc.name</span>
+                    </span>
+                    <span class="addons-price">@Format.Money(svc.price)</span>
+                </li>
+            }
+        </ul>
+    </div>
+</section>
+
+@* 7. ABOUT THE HOTEL *@
+<section id="about" class="home-section">
+    <div class="about-grid">
+        <div class="about-media">
+            @if (HasHomeImage("about.jpg", out var aboutSrc))
+            {
+                <img src="@aboutSrc" alt="Inside @HotelInfo.Name in Lahug, Cebu City" loading="lazy" />
+            }
+            else
+            {
+                <div class="about-placeholder">
+                    <Icon Name="building" Size="28" />
+                    <span>@HotelInfo.Name · Lahug, Cebu City</span>
+                </div>
+            }
+        </div>
+
+        <div class="about-copy">
+            <SectionHeader Label="ABOUT US"
+                           Title="Twelve rooms in Lahug, five minutes from IT Park" />
+            <p>@HotelInfo.About</p>
+
+            <div class="facts-row">
+                <FactItem Value="@Store.Rooms.Count.ToString()" Label="Guest rooms" />
+                <FactItem Value="@FloorCount.ToString()" Label="Floors" />
+                <FactItem Value="@Store.RoomTypes.Count.ToString()" Label="Room types" />
+                <FactItem Value="@HotelInfo.YearOpened.ToString()" Label="Year opened" />
+            </div>
+        </div>
+    </div>
+</section>
+
+@* 8. WHY CHOOSE US *@
+<section id="why-us" class="home-section">
+    <SectionHeader Label="WHY STAYVIA"
+                   Title="Straightforward stays without guesswork" />
+
+    <ol class="why-list">
+        <li class="why-item">
+            <span class="why-num">01</span>
+            <div>
+                <h3>Transparent weekday, weekend, and seasonal pricing</h3>
+                <p class="subtext">Weekday (Sun–Thu) and weekend (Fri–Sat) rates are listed upfront, and seasonal adjustments show exact dates before you book.</p>
+            </div>
+        </li>
+        <li class="why-item">
+            <span class="why-num">02</span>
+            <div>
+                <h3>Request online, confirmed by our front desk</h3>
+                <p class="subtext">Submit your stay request in minutes; our front desk checks availability and confirms your reservation directly.</p>
+            </div>
+        </li>
+        <li class="why-item">
+            <span class="why-num">03</span>
+            <div>
+                <h3>Add services during your stay</h3>
+                <p class="subtext">Request breakfast, laundry, airport transfer, or spa sessions anytime once your booking is confirmed.</p>
+            </div>
+        </li>
+        <li class="why-item">
+            <span class="why-num">04</span>
+            <div>
+                <h3>Central Lahug, Cebu location</h3>
+                <p class="subtext">Located on Salinas Drive, five minutes from Cebu IT Park and a short ride from downtown.</p>
+            </div>
+        </li>
+    </ol>
+</section>
+
+@* 9. CONTACT & LOCATION *@
+<section id="contact" class="home-section">
+    <SectionHeader Label="CONTACT &amp; LOCATION"
+                   Title="Find us in Lahug, Cebu City"
+                   Text="Questions about your dates or group bookings? Reach our front desk directly." />
+
+    <div class="contact-grid">
+        <div class="contact-list">
+            <div class="contact-row">
+                <Icon Name="map-pin" Size="18" />
+                <div>
+                    <strong>Address</strong>
+                    <span>@HotelInfo.Address</span>
+                </div>
+            </div>
+
+            <div class="contact-row">
+                <Icon Name="phone" Size="18" />
+                <div>
+                    <strong>Phone</strong>
+                    <a href="tel:@HotelInfo.Phone.Replace(" ", "")">@HotelInfo.Phone</a>
+                </div>
+            </div>
+
+            <div class="contact-row">
+                <Icon Name="mail" Size="18" />
+                <div>
+                    <strong>Email</strong>
+                    <a href="mailto:@HotelInfo.Email">@HotelInfo.Email</a>
+                </div>
+            </div>
+
+            <div class="contact-row">
+                <Icon Name="clock" Size="18" />
+                <div>
+                    <strong>Front desk &amp; check-in</strong>
+                    <span>@HotelInfo.FrontDeskHours · Check-in @HotelInfo.CheckInTime, check-out @HotelInfo.CheckOutTime</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="map-card">
+            <div class="map-surface" aria-label="Map pin for @HotelInfo.Address">
+                <div class="map-street-h" aria-hidden="true"></div>
+                <div class="map-street-v" aria-hidden="true"></div>
+                <span class="map-pin-badge">
+                    <Icon Name="map-pin" Size="16" />
+                    <span>Salinas Drive, Lahug</span>
+                </span>
+            </div>
+            <a class="btn-outline" href="@HotelInfo.MapUrl" target="_blank" rel="noopener">Open in Google Maps</a>
+        </div>
+    </div>
+
+    <div class="contact-cta">
+        <a class="btn-lime" href="/rooms">Book Your Stay</a>
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "type")] public int? Type { get; set; }
+    [SupplyParameterFromQuery(Name = "guests")] public int? Guests { get; set; }
+    [SupplyParameterFromQuery(Name = "price")] public string? Price { get; set; }
+    [SupplyParameterFromQuery(Name = "sort")] public string? Sort { get; set; }
+
+    private string SortValue => string.IsNullOrWhiteSpace(Sort) ? "recommended" : Sort!;
+    private bool HasBrowseFilter => Type.HasValue || Guests.HasValue || !string.IsNullOrWhiteSpace(Price) || !string.IsNullOrWhiteSpace(Sort);
+
+    private string? SelectedTypeName => Type.HasValue
+        ? Store.GetRoomType(Type.Value)?.name
+        : null;
+
+    private string PriceLabel => Price switch
+    {
+        "under3k" => "Under ₱3,000",
+        "3kto5k" => "₱3,000 – ₱5,000",
+        "over5k" => "₱5,000+",
+        _ => "Price"
+    };
+
+    private IReadOnlyList<(RoomRow Room, RoomTypeRow RoomType, decimal CurrentRate, decimal? OriginalRate)> FilteredRooms
+    {
+        get
+        {
+            var items = Store.Rooms
+                .Select(rm => (Room: rm, RoomType: Store.GetRoomType(rm.room_type_id)))
+                .Where(x => x.RoomType is not null)
+                .Select(x =>
+                {
+                    var rt = x.RoomType!;
+                    var (todayRate, _, _) = Pricing.NightlyRate(rt, Store.Today, Store.SeasonalRates);
+                    var baseToday = Pricing.IsWeekend(Store.Today) ? rt.base_week_end_rate : rt.base_week_day_rate;
+                    decimal? original = todayRate < baseToday ? baseToday : null;
+                    return (x.Room, RoomType: rt, CurrentRate: todayRate, OriginalRate: original);
+                });
+
+            if (Type.HasValue)
+                items = items.Where(x => x.RoomType.room_type_id == Type.Value);
+
+            if (Guests.HasValue)
+                items = items.Where(x => x.RoomType.max_occupancy >= Guests.Value);
+
+            items = Price switch
+            {
+                "under3k" => items.Where(x => x.CurrentRate < 3000m),
+                "3kto5k" => items.Where(x => x.CurrentRate >= 3000m && x.CurrentRate <= 5000m),
+                "over5k" => items.Where(x => x.CurrentRate > 5000m),
+                _ => items
+            };
+
+            items = SortValue switch
+            {
+                "price-asc" => items.OrderBy(x => x.CurrentRate).ThenBy(x => x.Room.room_number),
+                "price-desc" => items.OrderByDescending(x => x.CurrentRate).ThenBy(x => x.Room.room_number),
+                "guests-desc" => items.OrderByDescending(x => x.RoomType.max_occupancy).ThenBy(x => x.Room.room_number),
+                _ => items.OrderBy(x => x.Room.room_number)
+            };
+
+            return items.ToList();
+        }
+    }
+
+    private IReadOnlyList<SeasonalRateRow> VisibleSeasons => Store.SeasonalRates
+        .Where(s => Store.GetSeasonalStatus(s) is "Active" or "Upcoming")
+        .OrderBy(s => s.start_date)
+        .ToList();
+
+    private int FloorCount => Store.Rooms.Select(r => r.floor_number).Distinct().Count();
+
+    private static string IconForService(string name)
+    {
+        var n = name.ToLowerInvariant();
+        if (n.Contains("breakfast")) return "coffee";
+        if (n.Contains("laundry")) return "shirt";
+        if (n.Contains("transfer") || n.Contains("airport")) return "plane";
+        if (n.Contains("spa") || n.Contains("massage")) return "leaf";
+        return "concierge";
+    }
+
+    private static string BrowseUrl(int? type, int? guests, string? price, string? sort)
+    {
+        var qs = new List<string>();
+        if (type.HasValue) qs.Add($"type={type.Value}");
+        if (guests.HasValue) qs.Add($"guests={guests.Value}");
+        if (!string.IsNullOrWhiteSpace(price)) qs.Add($"price={Uri.EscapeDataString(price)}");
+        if (!string.IsNullOrWhiteSpace(sort) && sort != "recommended") qs.Add($"sort={Uri.EscapeDataString(sort)}");
+        return qs.Count == 0 ? "/#browse" : $"/?{string.Join("&", qs)}#browse";
+    }
+
+    private string? FeaturedTag(RoomTypeRow rt)
+    {
+        var activeSeason = Store.SeasonalRates
+            .FirstOrDefault(s => s.room_type_id == rt.room_type_id && s.start_date <= Store.Today && Store.Today <= s.end_date);
+        if (activeSeason is not null) return activeSeason.name;
+        if (rt.max_occupancy >= 3) return "Best for families";
+        return "Weekend rate";
+    }
+
+    private static string IconForRoomType(string name)
+    {
+        var n = name.ToLowerInvariant();
+        if (n.Contains("suite")) return "key";
+        if (n.Contains("deluxe")) return "sofa";
+        if (n.Contains("family")) return "users";
+        return "bed";
+    }
+
+    private bool HasHomeImage(string fileName, out string src)
+    {
+        var homePath = Path.Combine(Env.WebRootPath, "images", "home", fileName);
+        if (File.Exists(homePath))
+        {
+            src = $"/images/home/{Uri.EscapeDataString(fileName)}";
+            return true;
+        }
+
+        var rootImagePath = Path.Combine(Env.WebRootPath, "images", fileName);
+        if (File.Exists(rootImagePath))
+        {
+            src = $"/images/{Uri.EscapeDataString(fileName)}";
+            return true;
+        }
+
+        src = "";
+        return false;
+    }
+
+    private string? GetRoomPhoto(long roomId)
+    {
+        var img = Store.RoomImages.FirstOrDefault(i => i.room_id == roomId && i.is_primary)
+               ?? Store.RoomImages.FirstOrDefault(i => i.room_id == roomId);
+        if (img is not null)
+        {
+            var path = Path.Combine(Env.WebRootPath, "images", "rooms", img.image_path);
+            if (File.Exists(path)) return $"/images/rooms/{Uri.EscapeDataString(img.image_path)}";
+        }
+
+        string[] fallbackPhotos = ["images.jpg", "images (1).jpg"];
+        var chosen = fallbackPhotos[Math.Abs((int)roomId) % fallbackPhotos.Length];
+        var fallbackPath = Path.Combine(Env.WebRootPath, "images", chosen);
+        return File.Exists(fallbackPath) ? $"/images/{Uri.EscapeDataString(chosen)}" : null;
+    }
+}

@@ -15,9 +15,27 @@
     --color-danger: #b42318;
     --color-danger-bg: #fef3f2;
     --color-danger-border: #f4c7c3;
+    /* Status colors */
+    --color-success: #14532d;
+    --color-success-bg: #eef7f0;
+    --color-success-border: #c5e2cc;
+    --color-warning: #854d0e;
+    --color-warning-bg: #fef9e7;
+    --color-warning-border: #f3df9c;
+    --color-neutral: #47544d;
+    --color-neutral-bg: #f4f4f3;
+    --color-neutral-border: #e4e6e3;
     /* Focus: dark green ring */
     --color-focus-border: #0f2d1c;
     --color-focus: rgba(15, 45, 28, 0.18);
+    /* Chips (filter pills) */
+    --color-ink-green: #0f2d1c;
+    --color-surface-hover: #ebebe9;
+    --color-on-dark: #ffffff;
+    /* Photo overlays (solid semi-transparent ink, no blur) */
+    --color-overlay: rgba(23, 23, 23, 0.76);
+    --color-on-overlay: #ffffff;
+    --color-on-overlay-muted: rgba(255, 255, 255, 0.8);
     /* Radius (Tailwind scale) */
     --radius-btn: 0.375rem; /* rounded-md */
     --radius-control: 0.375rem; /* rounded-md: inputs, alerts, nav links */
@@ -32,6 +50,12 @@
     --weight-regular: 400; /* body text */
     --weight-medium: 500; /* subtext, labels, buttons */
     --weight-bold: 700; /* headers */
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    html {
+        scroll-behavior: smooth;
+    }
 }
 
 * {

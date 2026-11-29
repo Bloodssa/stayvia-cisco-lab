@@ -1,0 +1,175 @@
+@page "/frontdesk/reservations"
+@inject MockStore Store
+
+<PageTitle>Reservations · Stayvia</PageTitle>
+
+<PageHeader Title="Reservations" Subtitle="Browse, filter and manage guest bookings.">
+    <Actions>
+        <a class="btn-lime" href="/frontdesk/reservations/new">
+            <Icon Name="plus" Size="16" />
+            <span>New reservation</span>
+        </a>
+    </Actions>
+</PageHeader>
+
+<Tabs Items="@StatusTabs" ActiveKey="@ActiveTab" AriaLabel="Reservation status" />
+
+<FilterBar Action="/frontdesk/reservations" ResetHref="/frontdesk/reservations">
+    <input type="hidden" name="tab" value="@ActiveTab" />
+    <div class="field">
+        <label for="res-search">Search guest or #</label>
+        <input id="res-search" name="q" type="search" class="input" value="@Query" placeholder="Name or 1001..." />
+    </div>
+    <div class="field">
+        <label for="res-status">Status</label>
+        <select id="res-status" name="status" class="input">
+            <option value="">All statuses</option>
+            @foreach (var st in AllStatuses)
+            {
+                <option value="@st" selected="@(string.Equals(Status, st, StringComparison.OrdinalIgnoreCase))">@st</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label for="res-from">Check-in from</label>
+        <input id="res-from" name="from" type="date" class="input" value="@From" />
+    </div>
+    <div class="field">
+        <label for="res-to">Check-in to</label>
+        <input id="res-to" name="to" type="date" class="input" value="@To" />
+    </div>
+</FilterBar>
+
+@if (PagedReservations.Count == 0)
+{
+    <EmptyState IconName="calendar" Title="No reservations found" Text="Try adjusting your search or date filters.">
+        <Action>
+            <a class="btn-outline" href="/frontdesk/reservations">Clear filters</a>
+        </Action>
+    </EmptyState>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Res #</th>
+                    <th scope="col">Guest</th>
+                    <th scope="col">Room</th>
+                    <th scope="col">Check-in</th>
+                    <th scope="col">Check-out</th>
+                    <th scope="col" class="num">Nights</th>
+                    <th scope="col" class="num">Total</th>
+                    <th scope="col" class="num">Balance</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="actions-col">View</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in PagedReservations)
+                {
+                    var guest = Store.GetUser(r.user_id);
+                    var room = Store.GetRoom(r.room_id);
+                    var roomType = room is null ? null : Store.GetRoomType(room.room_type_id);
+                    var balance = Store.GetBalance(r);
+                    <tr>
+                        <td><strong>#@r.reservation_id</strong></td>
+                        <td>
+                            <strong>@(guest?.full_name ?? "Guest")</strong>
+                            <span class="table-sub">@(guest?.contact_number ?? "")</span>
+                        </td>
+                        <td>
+                            <strong>@(room?.room_number ?? "—")</strong>
+                            <span class="table-sub">@(roomType?.name ?? "")</span>
+                        </td>
+                        <td>@Format.Date(r.check_in_date)</td>
+                        <td>@Format.Date(r.check_out_date)</td>
+                        <td class="num">@Store.GetNights(r)</td>
+                        <td class="num">@Format.Money(r.total_amount)</td>
+                        <td class="num">@Format.Money(balance)</td>
+                        <td><StatusBadge Status="@r.status" /></td>
+                        <td class="actions-col">
+                            <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.reservation_id">View</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <Pagination CurrentPage="@CurrentPage" TotalPages="@TotalPages" TotalItems="@FilteredReservations.Count" PageUrl="@BuildPageUrl" />
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+    [SupplyParameterFromQuery(Name = "status")] public string? Status { get; set; }
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public int? Page { get; set; }
+
+    private const int PageSize = 6;
+    private static readonly string[] AllStatuses = ["Pending", "Confirmed", "Checked-in", "Checked-out", "Cancelled"];
+
+    private string ActiveTab => string.IsNullOrWhiteSpace(Tab) ? "All" : Tab!;
+
+    private IReadOnlyList<TabItem> StatusTabs => new[]
+    {
+        new TabItem("All", "All", "/frontdesk/reservations", Store.Reservations.Count),
+        new TabItem("Pending", "Pending", "/frontdesk/reservations?tab=Pending", Store.Reservations.Count(r => r.status == "Pending")),
+        new TabItem("Confirmed", "Confirmed", "/frontdesk/reservations?tab=Confirmed", Store.Reservations.Count(r => r.status == "Confirmed")),
+        new TabItem("Checked-in", "Checked-in", "/frontdesk/reservations?tab=Checked-in", Store.Reservations.Count(r => r.status == "Checked-in")),
+        new TabItem("Checked-out", "Checked-out", "/frontdesk/reservations?tab=Checked-out", Store.Reservations.Count(r => r.status == "Checked-out")),
+        new TabItem("Cancelled", "Cancelled", "/frontdesk/reservations?tab=Cancelled", Store.Reservations.Count(r => r.status == "Cancelled"))
+    };
+
+    private IReadOnlyList<ReservationRow> FilteredReservations
+    {
+        get
+        {
+            IEnumerable<ReservationRow> query = Store.Reservations;
+
+            if (!string.Equals(ActiveTab, "All", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(r => string.Equals(r.status, ActiveTab, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(Status))
+            {
+                query = query.Where(r => string.Equals(r.status, Status, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(Query))
+            {
+                var term = Query.Trim();
+                query = query.Where(r =>
+                    r.reservation_id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    (Store.GetUser(r.user_id)?.full_name.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+
+            if (DateOnly.TryParse(From, out var fromDate))
+            {
+                query = query.Where(r => r.check_in_date >= fromDate);
+            }
+
+            if (DateOnly.TryParse(To, out var toDate))
+            {
+                query = query.Where(r => r.check_in_date <= toDate);
+            }
+
+            return query.OrderByDescending(r => r.reservation_id).ToList();
+        }
+    }
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredReservations.Count / (double)PageSize));
+    private int CurrentPage => Math.Clamp(Page ?? 1, 1, TotalPages);
+
+    private IReadOnlyList<ReservationRow> PagedReservations => FilteredReservations
+        .Skip((CurrentPage - 1) * PageSize)
+        .Take(PageSize)
+        .ToList();
+
+    private string BuildPageUrl(int page)
+        => $"/frontdesk/reservations?tab={Uri.EscapeDataString(ActiveTab)}&q={Uri.EscapeDataString(Query ?? "")}&status={Uri.EscapeDataString(Status ?? "")}&from={Uri.EscapeDataString(From ?? "")}&to={Uri.EscapeDataString(To ?? "")}&page={page}";
+}

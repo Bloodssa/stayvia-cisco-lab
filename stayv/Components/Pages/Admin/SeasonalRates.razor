@@ -1,0 +1,48 @@
+@page "/admin/seasonal-rates"
+@inject MockStore Store
+
+<PageTitle>Seasonal rates · Stayvia</PageTitle>
+
+<PageHeader Title="Seasonal rates" Subtitle="Date-range multipliers applied on top of base room rates.">
+    <Actions>
+        <a class="btn-lime" href="/admin/seasonal-rates/new">
+            <Icon Name="plus" Size="16" />
+            <span>Add seasonal rate</span>
+        </a>
+    </Actions>
+</PageHeader>
+
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Room type</th>
+                <th scope="col">Start date</th>
+                <th scope="col">End date</th>
+                <th scope="col" class="num">Multiplier</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="actions-col">Edit</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var sr in Store.SeasonalRates)
+            {
+                var rt = Store.GetRoomType(sr.room_type_id);
+                var pct = (int)Math.Round((sr.rate_multiplier - 1m) * 100m);
+                var sign = pct >= 0 ? "+" : "";
+                <tr>
+                    <td><strong>@sr.name</strong></td>
+                    <td>@(rt?.name ?? "—")</td>
+                    <td>@Format.Date(sr.start_date)</td>
+                    <td>@Format.Date(sr.end_date)</td>
+                    <td class="num">×@sr.rate_multiplier.ToString("0.00") (@sign@pct%)</td>
+                    <td><StatusBadge Status="@Store.GetSeasonalStatus(sr)" /></td>
+                    <td class="actions-col">
+                        <a class="btn-outline btn-sm" href="/admin/seasonal-rates/@sr.seasonal_rate_id/edit">Edit</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

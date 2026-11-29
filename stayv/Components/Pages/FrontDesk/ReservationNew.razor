@@ -1,0 +1,229 @@
+@page "/frontdesk/reservations/new"
+@inject MockStore Store
+@inject NavigationManager Nav
+
+<PageTitle>New reservation · Stayvia</PageTitle>
+
+<PageHeader Title="New reservation" Subtitle="Create a walk-in or phone booking.">
+    <Actions>
+        <a class="btn-outline" href="/frontdesk/reservations">Back to reservations</a>
+    </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(ErrorMessage))
+{
+    <div class="alert" role="alert">@ErrorMessage</div>
+}
+
+<EditForm Model="Form" FormName="new-reservation" OnValidSubmit="HandleSubmit">
+    <div class="split-layout">
+        <div class="panel">
+            <FormSection Title="Guest" Description="Select an existing guest profile.">
+                <div class="field">
+                    <label for="guest-select">Guest</label>
+                    <select id="guest-select" name="Form.UserId" class="input">
+                        @foreach (var g in Guests)
+                        {
+                            <option value="@g.user_id" selected="@(Form.UserId == g.user_id)">
+                                @g.full_name (@g.contact_number)
+                            </option>
+                        }
+                    </select>
+                </div>
+            </FormSection>
+
+            <FormSection Title="Stay" Description="Select dates, room type and room number.">
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="check-in">Check-in date</label>
+                        <input id="check-in" name="Form.CheckInDate" type="date" class="input" value="@Form.CheckInDate" />
+                    </div>
+                    <div class="field">
+                        <label for="check-out">Check-out date</label>
+                        <input id="check-out" name="Form.CheckOutDate" type="date" class="input" value="@Form.CheckOutDate" />
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="room-type">Room type</label>
+                        <select id="room-type" name="Form.RoomTypeId" class="input">
+                            @foreach (var rt in Store.RoomTypes)
+                            {
+                                <option value="@rt.room_type_id" selected="@(Form.RoomTypeId == rt.room_type_id)">
+                                    @rt.name (@Format.Money(rt.base_week_day_rate)/night)
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="room-select">Room</label>
+                        <select id="room-select" name="Form.RoomId" class="input">
+                            @foreach (var rm in Store.Rooms)
+                            {
+                                var rt = Store.GetRoomType(rm.room_type_id);
+                                <option value="@rm.room_id" selected="@(Form.RoomId == rm.room_id)">
+                                    Room @rm.room_number · @(rt?.name ?? "") (@rm.status)
+                                </option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                @if (IsRoomAvailable)
+                {
+                    <div class="alert alert-success">
+                        Room @(SelectedRoom?.room_number) is available for @Format.Date(CheckIn) – @Format.Date(CheckOut).
+                    </div>
+                }
+                else
+                {
+                    <div class="alert">
+                        Room @(SelectedRoom?.room_number) is unavailable for these dates (status: @(SelectedRoom?.status ?? "—") or overlapping booking).
+                    </div>
+                }
+            </FormSection>
+
+            <FormSection Title="Price breakdown" Description="Nightly weekday, weekend and seasonal rates.">
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Night</th>
+                                <th scope="col">Rate type</th>
+                                <th scope="col" class="num">Rate</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in Quote.Nights)
+                            {
+                                <tr>
+                                    <td>@Format.Date(line.Date)</td>
+                                    <td>@line.Kind</td>
+                                    <td class="num">@Format.Money(line.Rate)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </FormSection>
+
+            <FormSection Title="Add-on services" Description="Optional services included in the booking.">
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="svc-1">Service</label>
+                        <select id="svc-1" name="Form.ServiceId" class="input">
+                            <option value="0">None</option>
+                            @foreach (var svc in Store.Services)
+                            {
+                                <option value="@svc.service_id" selected="@(Form.ServiceId == svc.service_id)">
+                                    @svc.name (@Format.Money(svc.price))
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="svc-qty">Quantity</label>
+                        <input id="svc-qty" name="Form.ServiceQty" type="number" min="1" max="10" class="input" value="@Form.ServiceQty" />
+                    </div>
+                </div>
+            </FormSection>
+        </div>
+
+        <aside class="panel summary-sticky">
+            <h2>Summary</h2>
+            <p class="subtext">@Quote.Nights.Count night(s) · Room @(SelectedRoom?.room_number ?? "—")</p>
+
+            <div class="summary-rows">
+                <div class="summary-row muted">
+                    <span>Room charges</span>
+                    <span>@Format.Money(Quote.RoomSubtotal)</span>
+                </div>
+                <div class="summary-row muted">
+                    <span>Add-on services</span>
+                    <span>@Format.Money(Quote.ServicesSubtotal)</span>
+                </div>
+                <div class="summary-row total">
+                    <span>Total</span>
+                    <span>@Format.Money(Quote.Total)</span>
+                </div>
+            </div>
+
+            <div class="stack-md" style="margin-top: 20px;">
+                <button type="submit" class="btn-lime" style="width: 100%;">Create reservation</button>
+                <a href="/frontdesk/reservations" class="btn-outline" style="width: 100%;">Cancel</a>
+            </div>
+        </aside>
+    </div>
+</EditForm>
+
+@code {
+    [SupplyParameterFromForm] public NewReservationModel Form { get; set; } = new();
+
+    private string? ErrorMessage { get; set; }
+
+    private IReadOnlyList<UserRow> Guests => Store.Users
+        .Where(u => u.role == UserRoles.Guest)
+        .ToList();
+
+    protected override void OnInitialized()
+    {
+        if (Form.UserId == 0 && Guests.Count > 0) Form.UserId = Guests[0].user_id;
+        if (Form.RoomTypeId == 0) Form.RoomTypeId = 3;
+        if (Form.RoomId == 0) Form.RoomId = 8;
+        if (string.IsNullOrWhiteSpace(Form.CheckInDate)) Form.CheckInDate = Format.DateIso(Store.Today);
+        if (string.IsNullOrWhiteSpace(Form.CheckOutDate)) Form.CheckOutDate = Format.DateIso(Store.Today.AddDays(2));
+        if (Form.ServiceQty <= 0) Form.ServiceQty = 1;
+    }
+
+    private void HandleSubmit()
+    {
+        var svcs = Form.ServiceId > 0 ? new[] { (Form.ServiceId, Form.ServiceQty) } : null;
+        var created = Store.CreateReservationRequest(
+            Form.UserId,
+            Form.RoomId,
+            CheckIn,
+            CheckOut,
+            1,
+            null,
+            svcs,
+            "Confirmed");
+
+        if (created is null)
+        {
+            ErrorMessage = "Selected room is not available for those dates.";
+            return;
+        }
+
+        Nav.NavigateTo($"/frontdesk/reservations/{created.reservation_id}?notice=created");
+    }
+
+    private RoomRow? SelectedRoom => Store.GetRoom(Form.RoomId);
+    private RoomTypeRow SelectedRoomType => Store.GetRoomType(SelectedRoom?.room_type_id ?? Form.RoomTypeId) ?? Store.RoomTypes[0];
+
+    private DateOnly CheckIn => DateOnly.TryParse(Form.CheckInDate, out var d) ? d : Store.Today;
+    private DateOnly CheckOut => DateOnly.TryParse(Form.CheckOutDate, out var d) && d > CheckIn ? d : CheckIn.AddDays(1);
+
+    private bool IsRoomAvailable => SelectedRoom is not null && Store.IsRoomAvailable(SelectedRoom.room_id, CheckIn, CheckOut, 1);
+
+    private StayQuote Quote
+    {
+        get
+        {
+            var svc = Store.GetService(Form.ServiceId);
+            var list = svc is null ? null : new[] { (svc, Math.Max(1, Form.ServiceQty)) };
+            return Pricing.Quote(SelectedRoomType, CheckIn, CheckOut, Store.SeasonalRates, list);
+        }
+    }
+
+    public sealed class NewReservationModel
+    {
+        public long UserId { get; set; }
+        public long RoomTypeId { get; set; }
+        public long RoomId { get; set; }
+        public string CheckInDate { get; set; } = "";
+        public string CheckOutDate { get; set; } = "";
+        public long ServiceId { get; set; }
+        public int ServiceQty { get; set; } = 1;
+    }
+}

@@ -1,4 +1,4 @@
-﻿using db1.Data;
+using db1.Data;
 using db1.Repositories.Implementation;
 using db1.Repositories.Interfaces;
 using db1.Services.Implementation;

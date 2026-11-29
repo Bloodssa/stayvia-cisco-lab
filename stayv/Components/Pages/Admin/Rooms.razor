@@ -1,0 +1,137 @@
+@page "/admin/rooms"
+@inject MockStore Store
+
+<PageTitle>Rooms · Stayvia</PageTitle>
+
+<PageHeader Title="Rooms" Subtitle="Manage hotel rooms, floor assignments and current status.">
+    <Actions>
+        <a class="@(IsTableView ? "btn-outline" : "btn-lime")" href="@ViewUrl("grid")">Grid</a>
+        <a class="@(IsTableView ? "btn-lime" : "btn-outline")" href="@ViewUrl("table")">Table</a>
+        <a class="btn-lime" href="/admin/rooms/new">
+            <Icon Name="plus" Size="16" />
+            <span>Add room</span>
+        </a>
+    </Actions>
+</PageHeader>
+
+<FilterBar Action="/admin/rooms" ResetHref="@($"/admin/rooms?view={ActiveView}")">
+    <input type="hidden" name="view" value="@ActiveView" />
+    <div class="field">
+        <label for="room-type-filter">Room type</label>
+        <select id="room-type-filter" name="type" class="input">
+            <option value="">All types</option>
+            @foreach (var rt in Store.RoomTypes)
+            {
+                <option value="@rt.room_type_id" selected="@(RoomTypeId == rt.room_type_id)">@rt.name</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label for="floor-filter">Floor</label>
+        <select id="floor-filter" name="floor" class="input">
+            <option value="">All floors</option>
+            @foreach (var fl in Floors)
+            {
+                <option value="@fl" selected="@(Floor == fl)">Floor @fl</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label for="status-filter">Status</label>
+        <select id="status-filter" name="status" class="input">
+            <option value="">All statuses</option>
+            @foreach (var st in Statuses)
+            {
+                <option value="@st" selected="@(string.Equals(Status, st, StringComparison.OrdinalIgnoreCase))">@st</option>
+            }
+        </select>
+    </div>
+</FilterBar>
+
+@if (FilteredRooms.Count == 0)
+{
+    <EmptyState IconName="bed" Title="No rooms match these filters" Text="Adjust room type, floor or status filters." />
+}
+else if (IsTableView)
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Room</th>
+                    <th scope="col">Type</th>
+                    <th scope="col" class="num">Floor</th>
+                    <th scope="col" class="num">Weekday rate</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="actions-col">Edit</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var rm in FilteredRooms)
+                {
+                    var rt = Store.GetRoomType(rm.room_type_id);
+                    <tr>
+                        <td><strong>Room @rm.room_number</strong></td>
+                        <td>@(rt?.name ?? "—")</td>
+                        <td class="num">@rm.floor_number</td>
+                        <td class="num">@(rt is null ? "—" : Format.Money(rt.base_week_day_rate))</td>
+                        <td><StatusBadge Status="@rm.status" /></td>
+                        <td class="actions-col">
+                            <a class="btn-outline btn-sm" href="/admin/rooms/@rm.room_id/edit">Edit</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+else
+{
+    <div class="room-grid">
+        @foreach (var rm in FilteredRooms)
+        {
+            var rt = Store.GetRoomType(rm.room_type_id);
+            <article class="room-card">
+                <div class="room-thumb" aria-hidden="true">
+                    <Icon Name="bed" Size="28" />
+                </div>
+                <div class="room-card-body">
+                    <div class="room-card-top">
+                        <span class="room-number">Room @rm.room_number</span>
+                        <StatusBadge Status="@rm.status" />
+                    </div>
+                    <div class="room-meta">
+                        @(rt?.name ?? "—") · Floor @rm.floor_number
+                    </div>
+                    <div class="room-card-top">
+                        <span class="subtext">@(rt is null ? "" : Format.Money(rt.base_week_day_rate) + "/night")</span>
+                        <a class="btn-outline btn-sm" href="/admin/rooms/@rm.room_id/edit">Edit</a>
+                    </div>
+                </div>
+            </article>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    [SupplyParameterFromQuery(Name = "type")] public long? RoomTypeId { get; set; }
+    [SupplyParameterFromQuery(Name = "floor")] public int? Floor { get; set; }
+    [SupplyParameterFromQuery(Name = "status")] public string? Status { get; set; }
+
+    private static readonly int[] Floors = [1, 2, 3];
+    private static readonly string[] Statuses = ["Available", "Occupied", "Maintenance"];
+
+    private bool IsTableView => string.Equals(View, "table", StringComparison.OrdinalIgnoreCase);
+    private string ActiveView => IsTableView ? "table" : "grid";
+
+    private string ViewUrl(string view)
+        => $"/admin/rooms?view={view}&type={RoomTypeId}&floor={Floor}&status={Uri.EscapeDataString(Status ?? "")}";
+
+    private IReadOnlyList<RoomRow> FilteredRooms => Store.Rooms
+        .Where(r => !RoomTypeId.HasValue || r.room_type_id == RoomTypeId.Value)
+        .Where(r => !Floor.HasValue || r.floor_number == Floor.Value)
+        .Where(r => string.IsNullOrWhiteSpace(Status) || string.Equals(r.status, Status, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(r => r.room_number)
+        .ToList();
+}

@@ -1,0 +1,105 @@
+@page "/frontdesk/payments"
+@inject MockStore Store
+
+<PageTitle>Payments · Stayvia</PageTitle>
+
+<PageHeader Title="Payments" Subtitle="All recorded deposits, partial payments and final settlements.">
+    <Actions>
+        <a class="btn-lime" href="/frontdesk/payments/new">
+            <Icon Name="plus" Size="16" />
+            <span>Record payment</span>
+        </a>
+    </Actions>
+</PageHeader>
+
+<FilterBar Action="/frontdesk/payments" ResetHref="/frontdesk/payments">
+    <div class="field">
+        <label for="pay-search">Reservation # or guest</label>
+        <input id="pay-search" name="q" type="search" class="input" value="@Query" placeholder="1001 or Camille..." />
+    </div>
+    <div class="field">
+        <label for="pay-method">Method</label>
+        <select id="pay-method" name="method" class="input">
+            <option value="">All methods</option>
+            @foreach (var m in Methods)
+            {
+                <option value="@m" selected="@(string.Equals(Method, m, StringComparison.OrdinalIgnoreCase))">@m</option>
+            }
+        </select>
+    </div>
+</FilterBar>
+
+@if (FilteredPayments.Count == 0)
+{
+    <EmptyState IconName="card" Title="No payments found" Text="Try clearing your filters or record a new payment." />
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Reservation</th>
+                    <th scope="col">Guest</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Method</th>
+                    <th scope="col" class="num">Amount</th>
+                    <th scope="col" class="actions-col">View</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in FilteredPayments)
+                {
+                    var res = Store.GetReservation(p.reservation_id);
+                    var guest = res is null ? null : Store.GetUser(res.user_id);
+                    <tr>
+                        <td>@Format.Date(p.payment_date)</td>
+                        <td><strong>#@p.reservation_id</strong></td>
+                        <td>@(guest?.full_name ?? "Guest")</td>
+                        <td>@p.payment_name</td>
+                        <td>@p.payment_method</td>
+                        <td class="num"><strong>@Format.Money(p.amount_paid)</strong></td>
+                        <td class="actions-col">
+                            <a class="btn-outline btn-sm" href="/frontdesk/reservations/@p.reservation_id">Statement</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+    [SupplyParameterFromQuery(Name = "method")] public string? Method { get; set; }
+
+    private static readonly string[] Methods = ["Cash", "Card", "GCash", "Bank transfer"];
+
+    private IReadOnlyList<PaymentRow> FilteredPayments
+    {
+        get
+        {
+            IEnumerable<PaymentRow> query = Store.Payments;
+
+            if (!string.IsNullOrWhiteSpace(Method))
+            {
+                query = query.Where(p => string.Equals(p.payment_method, Method, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(Query))
+            {
+                var term = Query.Trim();
+                query = query.Where(p =>
+                {
+                    var res = Store.GetReservation(p.reservation_id);
+                    var guest = res is null ? null : Store.GetUser(res.user_id);
+                    return p.reservation_id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
+                        || (guest?.full_name.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false);
+                });
+            }
+
+            return query.OrderByDescending(p => p.payment_date).ThenByDescending(p => p.payment_id).ToList();
+        }
+    }
+}

@@ -1,0 +1,353 @@
+@page "/rooms"
+@layout PublicLayout
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
+@inject IRoomTypeService RoomTypeSvc
+@inject IRoomService RoomSvc
+@inject IReservationService ReservationSvc
+@inject IRoomImageStorage ImageStorage
+@inject NavigationManager Nav
+
+<PageTitle>Rooms · @HotelInfo.Name</PageTitle>
+
+<PageHeader Title="Rooms" Subtitle="Choose dates to check live availability and seasonal rates." />
+
+@if (loadError is not null)
+{
+    <div class="alert" role="alert">@loadError</div>
+}
+
+<form method="get" action="/rooms" class="search-bar">
+    @if (Type.HasValue)
+    {
+        <input type="hidden" name="type" value="@Type.Value" />
+    }
+    @if (!string.IsNullOrWhiteSpace(Sort))
+    {
+        <input type="hidden" name="sort" value="@Sort" />
+    }
+    <div class="search-bar-grid">
+        <div class="field">
+            <label for="f-checkin">Check-in</label>
+            <input id="f-checkin" name="checkIn" type="date" class="input" value="@CheckInParam" min="@Format.DateIso(Today)" />
+        </div>
+        <div class="field">
+            <label for="f-checkout">Check-out</label>
+            <input id="f-checkout" name="checkOut" type="date" class="input" value="@CheckOutParam" min="@Format.DateIso(Today.AddDays(1))" />
+        </div>
+        <div class="field">
+            <label for="f-guests">Guests</label>
+            <input id="f-guests" name="guests" type="number" min="1" max="6" class="input" value="@GuestCount" />
+        </div>
+        <button type="submit" class="btn-lime" style="height: var(--control-height);">Search</button>
+    </div>
+</form>
+
+<div class="rooms-toolbar">
+    <ChipGroup Label="Filter by room type">
+        <FilterChip Text="All rooms"
+                    IconName="grid"
+                    Href="@Nav.GetUriWithQueryParameter("type", (int?)null)"
+                    Active="@(!Type.HasValue)" />
+        @foreach (var rt in RoomTypes)
+        {
+            var typeId = (int)rt.RoomTypeId;
+            <FilterChip Text="@rt.Name"
+                        IconName="@IconForRoomType(rt.Name)"
+                        Href="@Nav.GetUriWithQueryParameter("type", typeId)"
+                        Active="@(Type == typeId)" />
+        }
+    </ChipGroup>
+
+    <form method="get" action="/rooms" class="sort-form">
+        @if (Type.HasValue)
+        {
+            <input type="hidden" name="type" value="@Type.Value" />
+        }
+        @if (!string.IsNullOrWhiteSpace(CheckInParam))
+        {
+            <input type="hidden" name="checkIn" value="@CheckInParam" />
+        }
+        @if (!string.IsNullOrWhiteSpace(CheckOutParam))
+        {
+            <input type="hidden" name="checkOut" value="@CheckOutParam" />
+        }
+        @if (Guests.HasValue)
+        {
+            <input type="hidden" name="guests" value="@Guests.Value" />
+        }
+        <label for="sort-select">Sort by</label>
+        <select id="sort-select" name="sort" class="input" onchange="this.form.submit()">
+            <option value="recommended" selected="@(SortValue == "recommended")">Recommended</option>
+            <option value="price-asc" selected="@(SortValue == "price-asc")">Price: low to high</option>
+            <option value="price-desc" selected="@(SortValue == "price-desc")">Price: high to low</option>
+            <option value="guests-desc" selected="@(SortValue == "guests-desc")">Most guests</option>
+        </select>
+    </form>
+</div>
+
+<div class="results-meta">
+    <span>
+        @Results.Count room(s) @(HasValidDates ? "available" : "listed")
+        @if (HasValidDates)
+        {
+            <text> · @Format.Date(ParsedCheckIn!.Value) – @Format.Date(ParsedCheckOut!.Value)</text>
+        }
+        @if (Guests.HasValue)
+        {
+            <text> · @Guests.Value guest(s)</text>
+        }
+    </span>
+    @if (HasAnyFilter)
+    {
+        <a href="/rooms">Clear filters</a>
+    }
+</div>
+
+@if (Results.Count == 0)
+{
+    <EmptyState IconName="bed" Title="No rooms available" Text="No rooms match your dates or guest count. Try clearing dates or selecting another room type.">
+        <Action>
+            <a class="btn-outline" href="/rooms">Clear dates &amp; filters</a>
+        </Action>
+    </EmptyState>
+}
+else
+{
+    <div class="room-list">
+        @foreach (var item in Results)
+        {
+            var detailUrl = BuildDetailUrl(item.RoomId);
+            <article class="room-list-card">
+                <div class="room-list-media">
+                    @if (ImageSrc(item.PrimaryImage) is string imgSrc)
+                    {
+                        <img src="@imgSrc" alt="@item.TypeName Room @item.RoomNumber" loading="lazy" />
+                    }
+                    else
+                    {
+                        <div class="media-placeholder">
+                            <Icon Name="bed" Size="28" />
+                            <span>@item.TypeName · Room @item.RoomNumber</span>
+                        </div>
+                    }
+                </div>
+
+                <div class="room-list-body">
+                    <div>
+                        <div class="room-list-head">
+                            <div>
+                                <h2>@item.TypeName</h2>
+                                <p class="subtext">Room @item.RoomNumber · Floor @item.Floor</p>
+                            </div>
+                            <div class="room-list-price">
+                                @if (item.Quote is not null)
+                                {
+                                    <strong>@Format.Money(item.Quote.Total)</strong>
+                                    <span class="subtext">@item.Quote.Nights night(s) total</span>
+                                }
+                                else
+                                {
+                                    <strong>From @Format.Money(item.FromRate)</strong>
+                                    <span class="subtext">per night</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="room-list-facts" style="margin-top: 12px;">
+                            <span>Up to @item.MaxOccupancy guest(s)</span>
+                            <span>·</span>
+                            <span>@BedSummary(item.TypeName)</span>
+                            <span>·</span>
+                            <span>Wi-Fi, A/C, hot shower</span>
+                        </div>
+                    </div>
+
+                    <div class="room-list-foot">
+                        <div>
+                            @if (item.Quote is not null && item.Quote.HasSeasonalRate)
+                            {
+                                <StatusBadge Status="Upcoming" />
+                                <span class="subtext" style="margin-left: 6px;">@(item.Quote.SeasonName ?? "Seasonal") rates apply</span>
+                            }
+                            else
+                            {
+                                <StatusBadge Status="@item.Status" />
+                            }
+                        </div>
+                        <a class="btn-lime btn-sm" href="@detailUrl">View room</a>
+                    </div>
+                </div>
+            </article>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "type")] public int? Type { get; set; }
+    [SupplyParameterFromQuery(Name = "checkIn")] public string? CheckInParam { get; set; }
+    [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutParam { get; set; }
+    [SupplyParameterFromQuery(Name = "guests")] public int? Guests { get; set; }
+    [SupplyParameterFromQuery(Name = "sort")] public string? Sort { get; set; }
+
+    private sealed record RoomQuote(decimal Total, int Nights, bool HasSeasonalRate, string? SeasonName);
+
+    private sealed record RoomCardVm(
+        long RoomId, string RoomNumber, short Floor, string Status,
+        long TypeId, string TypeName, int MaxOccupancy,
+        decimal FromRate, string? PrimaryImage, RoomQuote? Quote);
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+
+    private IReadOnlyList<RoomType> RoomTypes = [];
+    private IReadOnlyList<RoomCardVm> Results = [];
+    private string? loadError;
+
+    private int GuestCount => Math.Clamp(Guests ?? 2, 1, 6);
+    private string SortValue => string.IsNullOrWhiteSpace(Sort) ? "recommended" : Sort!;
+
+    private DateOnly? ParsedCheckIn => DateOnly.TryParse(CheckInParam, out var d) ? d : null;
+    private DateOnly? ParsedCheckOut => DateOnly.TryParse(CheckOutParam, out var d) ? d : null;
+    private bool HasValidDates =>
+        ParsedCheckIn.HasValue && ParsedCheckOut.HasValue &&
+        ParsedCheckIn.Value >= Today && ParsedCheckOut.Value > ParsedCheckIn.Value;
+
+    private bool HasAnyFilter =>
+        Type.HasValue || !string.IsNullOrWhiteSpace(CheckInParam) || !string.IsNullOrWhiteSpace(CheckOutParam) ||
+        Guests.HasValue || !string.IsNullOrWhiteSpace(Sort);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var typesResult = await RoomTypeSvc.GetAllAsync();
+        var roomsResult = await RoomSvc.ListAsync();
+
+        if (!typesResult.Success || !roomsResult.Success)
+        {
+            loadError = typesResult.Error ?? roomsResult.Error ?? "Could not load rooms. Please try again.";
+            return;
+        }
+
+        RoomTypes = typesResult.Value!;
+        IEnumerable<RoomListItem> rooms = roomsResult.Value!;
+
+        if (Type.HasValue)
+            rooms = rooms.Where(r => r.RoomTypeId == Type.Value);
+
+        if (Guests.HasValue)
+            rooms = rooms.Where(r => r.MaxOccupancy >= Guests.Value);
+
+        var quotes = new Dictionary<long, RoomQuote?>();
+
+        if (HasValidDates)
+        {
+            var checkIn = ParsedCheckIn!.Value.ToDateTime(TimeOnly.MinValue);
+            var checkOut = ParsedCheckOut!.Value.ToDateTime(TimeOnly.MinValue);
+
+            var availability = await ReservationSvc.GetAvailableRoomsAsync(checkIn, checkOut);
+            if (!availability.Success)
+            {
+                loadError = availability.Error ?? "Could not check availability. Please try again.";
+                return;
+            }
+
+            var availableIds = availability.Value!.Select(a => a.RoomId).ToHashSet();
+            rooms = rooms.Where(r => availableIds.Contains(r.RoomId));
+
+            var roomList = rooms.ToList();
+            rooms = roomList;
+
+            // Pricing depends on the room TYPE, so quote once per type, not once per room.
+            foreach (var group in roomList.GroupBy(r => r.RoomTypeId))
+            {
+                var pricing = await ReservationSvc.ComputePricingAsync(
+                    group.First().RoomId, checkIn, checkOut, Array.Empty<ReservationServiceLine>());
+
+                if (pricing.Success && pricing.Value is { } p)
+                {
+                    quotes[group.Key] = new RoomQuote(
+                        p.RoomTotal,
+                        p.NightlyBreakdown.Count,
+                        p.NightlyBreakdown.Any(n => n.SeasonLabel is not null),
+                        p.NightlyBreakdown.Select(n => n.SeasonLabel).FirstOrDefault(s => s is not null));
+                }
+                else
+                {
+                    quotes[group.Key] = null;
+                }
+            }
+        }
+
+        var cards = rooms.Select(r => new RoomCardVm(
+            r.RoomId,
+            r.RoomNumber,
+            r.FloorNumber,
+            DisplayStatus(r.Status),
+            r.RoomTypeId,
+            r.RoomTypeName,
+            r.MaxOccupancy,
+            Math.Min(r.BaseWeekDayRate, r.BaseWeekEndRate),
+            r.PrimaryImagePath,
+            quotes.GetValueOrDefault(r.RoomTypeId)));
+
+        cards = SortValue switch
+        {
+            "price-asc"   => cards.OrderBy(x => x.Quote?.Total ?? x.FromRate),
+            "price-desc"  => cards.OrderByDescending(x => x.Quote?.Total ?? x.FromRate),
+            "guests-desc" => cards.OrderByDescending(x => x.MaxOccupancy).ThenBy(x => x.RoomNumber),
+            _             => cards.OrderBy(x => x.RoomNumber)
+        };
+
+        Results = cards.ToList();
+    }
+
+    // DB uses "Vacant"; the UI badge styles use "Available".
+    private static string DisplayStatus(string status) =>
+        status.Equals("Vacant", StringComparison.OrdinalIgnoreCase) ? "Available" : status;
+
+    private string BuildDetailUrl(long roomId)
+    {
+        if (!HasValidDates) return $"/rooms/{roomId}?guests={GuestCount}";
+        return $"/rooms/{roomId}?checkIn={Format.DateIso(ParsedCheckIn!.Value)}&checkOut={Format.DateIso(ParsedCheckOut!.Value)}&guests={GuestCount}";
+    }
+
+    // Files live in RoomImages:Folder and are served by Program.cs at /room-images/{file}.
+    private string? ImageSrc(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+
+        try
+        {
+            if (!File.Exists(ImageStorage.GetFullPath(path))) return null;
+        }
+        catch
+        {
+            return null;
+        }
+
+        var url = string.Join("/",
+            path.Replace('\\', '/')
+                .Split('/', StringSplitOptions.RemoveEmptyEntries)
+                .Select(Uri.EscapeDataString));
+
+        return $"/room-images/{url}";
+    }
+
+    private static string IconForRoomType(string name)
+    {
+        var n = name.ToLowerInvariant();
+        if (n.Contains("suite")) return "key";
+        if (n.Contains("deluxe")) return "sofa";
+        if (n.Contains("family")) return "users";
+        return "bed";
+    }
+
+    private static string BedSummary(string name)
+    {
+        var n = name.ToLowerInvariant();
+        if (n.Contains("suite")) return "1 King bed + living area";
+        if (n.Contains("deluxe")) return "1 Queen bed";
+        if (n.Contains("double")) return "1 Double bed";
+        return "1 Single bed";
+    }
+}

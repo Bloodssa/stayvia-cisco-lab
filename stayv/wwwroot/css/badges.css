@@ -1,0 +1,39 @@
+/* Status badges: subtle tinted pill + dark text */
+.status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-neutral-border);
+    background: var(--color-neutral-bg);
+    color: var(--color-neutral);
+    font-size: 12px;
+    font-weight: var(--weight-medium);
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.status-success {
+    border-color: var(--color-success-border);
+    background: var(--color-success-bg);
+    color: var(--color-success);
+}
+
+.status-warning {
+    border-color: var(--color-warning-border);
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
+}
+
+.status-neutral {
+    border-color: var(--color-neutral-border);
+    background: var(--color-neutral-bg);
+    color: var(--color-neutral);
+}
+
+.status-danger {
+    border-color: var(--color-danger-border);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+}
+

@@ -1,0 +1,90 @@
+@page "/admin/reports/upcoming"
+@inject MockStore Store
+
+<PageTitle>Upcoming check-ins &amp; check-outs · Stayvia</PageTitle>
+
+<PageHeader Title="Upcoming check-ins / check-outs" Subtitle="Scheduled arrivals and departures in the selected window.">
+    <Actions>
+        <a class="btn-outline" href="/admin/reports">All reports</a>
+        <a class="btn-outline" href="/admin/reports/upcoming?from=@Format.DateIso(FromDate)&to=@Format.DateIso(ToDate)&export=pdf">
+            <Icon Name="download" Size="16" />
+            <span>Export PDF</span>
+        </a>
+        <button type="button" class="btn-lime" onclick="window.print()">
+            <Icon Name="printer" Size="16" />
+            <span>Print</span>
+        </button>
+    </Actions>
+</PageHeader>
+
+@if (Export == "pdf")
+{
+    <div class="alert alert-success no-print" role="status">PDF export queued for Upcoming check-ins / check-outs (UI mock only).</div>
+}
+
+<FilterBar Action="/admin/reports/upcoming" ResetHref="/admin/reports/upcoming">
+    <div class="field">
+        <label for="up-from">From date</label>
+        <input id="up-from" name="from" type="date" class="input" value="@Format.DateIso(FromDate)" />
+    </div>
+    <div class="field">
+        <label for="up-to">To date</label>
+        <input id="up-to" name="to" type="date" class="input" value="@Format.DateIso(ToDate)" />
+    </div>
+</FilterBar>
+
+<div class="stat-grid">
+    <StatCard Label="Scheduled arrivals" Value="@ArrivalsCount.ToString()" />
+    <StatCard Label="Scheduled departures" Value="@DeparturesCount.ToString()" />
+    <StatCard Label="Total movements" Value="@Upcoming.Count.ToString()" />
+</div>
+
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Res #</th>
+                <th scope="col">Guest</th>
+                <th scope="col">Room</th>
+                <th scope="col">Check-in</th>
+                <th scope="col">Check-out</th>
+                <th scope="col">Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in Upcoming)
+            {
+                var guest = Store.GetUser(r.user_id);
+                var room = Store.GetRoom(r.room_id);
+                <tr>
+                    <td><strong>#@r.reservation_id</strong></td>
+                    <td>@(guest?.full_name ?? "Guest")</td>
+                    <td>Room @(room?.room_number ?? "—")</td>
+                    <td>@Format.Date(r.check_in_date)</td>
+                    <td>@Format.Date(r.check_out_date)</td>
+                    <td><StatusBadge Status="@r.status" /></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
+    [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
+
+    private DateOnly FromDate => DateOnly.TryParse(From, out var d) ? d : Store.Today;
+    private DateOnly ToDate => DateOnly.TryParse(To, out var d) ? d : Store.Today.AddDays(7);
+
+    private IReadOnlyList<ReservationRow> Upcoming => Store.Reservations
+        .Where(r => r.status != "Cancelled")
+        .Where(r => (r.check_in_date >= FromDate && r.check_in_date <= ToDate)
+                 || (r.check_out_date >= FromDate && r.check_out_date <= ToDate))
+        .OrderBy(r => r.check_in_date)
+        .ToList();
+
+    private int ArrivalsCount => Upcoming.Count(r => r.check_in_date >= FromDate && r.check_in_date <= ToDate);
+    private int DeparturesCount => Upcoming.Count(r => r.check_out_date >= FromDate && r.check_out_date <= ToDate);
+}
+

@@ -1,0 +1,93 @@
+@page "/admin/reports/guest-history"
+@inject MockStore Store
+
+<PageTitle>Guest transaction history · Stayvia</PageTitle>
+
+<PageHeader Title="Guest transaction history" Subtitle="@(SelectedGuest is null ? "All guests" : $"Ledger for {SelectedGuest.full_name}")">
+    <Actions>
+        <a class="btn-outline" href="/admin/reports">All reports</a>
+        <a class="btn-outline" href="/admin/reports/guest-history?guestId=@SelectedGuestId&export=pdf">
+            <Icon Name="download" Size="16" />
+            <span>Export PDF</span>
+        </a>
+        <button type="button" class="btn-lime" onclick="window.print()">
+            <Icon Name="printer" Size="16" />
+            <span>Print</span>
+        </button>
+    </Actions>
+</PageHeader>
+
+@if (Export == "pdf")
+{
+    <div class="alert alert-success no-print" role="status">PDF export queued for Guest transaction history (UI mock only).</div>
+}
+
+<FilterBar Action="/admin/reports/guest-history" ResetHref="/admin/reports/guest-history">
+    <div class="field">
+        <label for="gh-guest">Guest</label>
+        <select id="gh-guest" name="guestId" class="input">
+            @foreach (var g in Guests)
+            {
+                <option value="@g.user_id" selected="@(SelectedGuestId == g.user_id)">@g.full_name (@g.email)</option>
+            }
+        </select>
+    </div>
+</FilterBar>
+
+<div class="stat-grid">
+    <StatCard Label="Reservations" Value="@GuestReservations.Count.ToString()" />
+    <StatCard Label="Total billed" Value="@Format.Money(TotalBilled)" />
+    <StatCard Label="Total paid" Value="@Format.Money(TotalPaid)" />
+    <StatCard Label="Outstanding" Value="@Format.Money(Math.Max(0m, TotalBilled - TotalPaid))" />
+</div>
+
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Res #</th>
+                <th scope="col">Room</th>
+                <th scope="col">Stay dates</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="num">Total</th>
+                <th scope="col" class="num">Paid</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in GuestReservations)
+            {
+                var room = Store.GetRoom(r.room_id);
+                <tr>
+                    <td><strong>#@r.reservation_id</strong></td>
+                    <td>Room @(room?.room_number ?? "—")</td>
+                    <td>@Format.Date(r.check_in_date) – @Format.Date(r.check_out_date)</td>
+                    <td><StatusBadge Status="@r.status" /></td>
+                    <td class="num">@Format.Money(r.total_amount)</td>
+                    <td class="num">@Format.Money(Store.GetPaidAmount(r.reservation_id))</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "guestId")] public long? GuestId { get; set; }
+    [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
+
+    private IReadOnlyList<UserRow> Guests => Store.Users
+        .Where(u => u.role == UserRoles.Guest)
+        .OrderBy(u => u.full_name)
+        .ToList();
+
+    private long SelectedGuestId => GuestId ?? (Guests.Count > 0 ? Guests[0].user_id : 0);
+    private UserRow? SelectedGuest => Store.GetUser(SelectedGuestId);
+
+    private IReadOnlyList<ReservationRow> GuestReservations => Store.Reservations
+        .Where(r => r.user_id == SelectedGuestId)
+        .OrderByDescending(r => r.check_in_date)
+        .ToList();
+
+    private decimal TotalBilled => GuestReservations.Where(r => r.status != "Cancelled").Sum(r => r.total_amount);
+    private decimal TotalPaid => GuestReservations.Sum(r => Store.GetPaidAmount(r.reservation_id));
+}
+

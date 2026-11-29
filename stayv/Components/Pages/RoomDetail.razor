@@ -1,0 +1,132 @@
+@page "/rooms/{RoomId:long}"
+@layout PublicLayout
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
+@inject IRoomService RoomSvc
+@inject IRoomTypeService RoomTypeSvc
+@inject IReservationService ReservationSvc
+@inject IRoomImageStorage ImageStorage
+
+<PageTitle>Room @room?.RoomNumber · @HotelInfo.Name</PageTitle>
+
+@if (room is null || roomType is null)
+{
+    <EmptyState IconName="bed" Title="Room not found" Text="@(error ?? "This room does not exist.")">
+        <Action>
+            <a class="btn-outline" href="/rooms">Back to rooms</a>
+        </Action>
+    </EmptyState>
+}
+else
+{
+    <PageHeader Title="@roomType.Name" Subtitle="@($"Room {room.RoomNumber} · Floor {room.FloorNumber}")" />
+
+    <div class="room-list">
+        @foreach (var src in imageUrls)
+        {
+            <img src="@src" alt="@roomType.Name Room @room.RoomNumber" loading="lazy" style="max-width:100%; border-radius:16px;" />
+        }
+    </div>
+
+    <p class="subtext">
+        Up to @roomType.MaxOccupancy guest(s) ·
+        Weekday @Format.Money(roomType.BaseWeekDayRate) · Weekend @Format.Money(roomType.BaseWeekEndRate) per night
+    </p>
+
+    <p><StatusBadge Status="@DisplayStatus(room.Status)" /></p>
+
+    @if (nights > 0)
+    {
+        <p>
+            <strong>@Format.Money(total)</strong>
+            <span class="subtext">for @nights night(s), @Format.Date(ParsedCheckIn!.Value) – @Format.Date(ParsedCheckOut!.Value)</span>
+        </p>
+    }
+
+    @* TODO: booking button once the guest reservation flow is wired *@
+    <a class="btn-outline" href="/rooms">Back to rooms</a>
+}
+
+@code {
+    [Parameter] public long RoomId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "checkIn")] public string? CheckInParam { get; set; }
+    [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutParam { get; set; }
+    [SupplyParameterFromQuery(Name = "guests")] public int? Guests { get; set; }
+
+    private Room? room;
+    private RoomType? roomType;
+    private List<string> imageUrls = new();
+    private decimal total;
+    private int nights;
+    private string? error;
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly? ParsedCheckIn => DateOnly.TryParse(CheckInParam, out var d) ? d : null;
+    private DateOnly? ParsedCheckOut => DateOnly.TryParse(CheckOutParam, out var d) ? d : null;
+    private bool HasValidDates =>
+        ParsedCheckIn.HasValue && ParsedCheckOut.HasValue &&
+        ParsedCheckIn.Value >= Today && ParsedCheckOut.Value > ParsedCheckIn.Value;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var roomResult = await RoomSvc.GetByIdAsync(RoomId);
+        if (!roomResult.Success || roomResult.Value is null)
+        {
+            error = roomResult.Error;
+            return;
+        }
+        room = roomResult.Value;
+
+        var typeResult = await RoomTypeSvc.GetByIdAsync(room.RoomTypeId);
+        if (!typeResult.Success || typeResult.Value is null)
+        {
+            error = typeResult.Error;
+            room = null;
+            return;
+        }
+        roomType = typeResult.Value;
+
+        var imagesResult = await RoomSvc.GetImagesAsync(RoomId);
+        if (imagesResult.Success && imagesResult.Value is not null)
+        {
+            imageUrls = imagesResult.Value
+                .OrderByDescending(i => i.IsPrimary)
+                .Select(i => ImageSrc(i.ImagePath))
+                .Where(s => s is not null)
+                .Select(s => s!)
+                .ToList();
+        }
+
+        if (HasValidDates)
+        {
+            var checkIn = ParsedCheckIn!.Value.ToDateTime(TimeOnly.MinValue);
+            var checkOut = ParsedCheckOut!.Value.ToDateTime(TimeOnly.MinValue);
+            var pricing = await ReservationSvc.ComputePricingAsync(
+                RoomId, checkIn, checkOut, Array.Empty<ReservationServiceLine>());
+
+            if (pricing.Success && pricing.Value is { } p)
+            {
+                total = p.RoomTotal;
+                nights = p.NightlyBreakdown.Count;
+            }
+        }
+    }
+
+    private static string DisplayStatus(string status) =>
+        status.Equals("Vacant", StringComparison.OrdinalIgnoreCase) ? "Available" : status;
+
+    private string? ImageSrc(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try { if (!File.Exists(ImageStorage.GetFullPath(path))) return null; }
+        catch { return null; }
+
+        var url = string.Join("/",
+            path.Replace('\\', '/')
+                .Split('/', StringSplitOptions.RemoveEmptyEntries)
+                .Select(Uri.EscapeDataString));
+        return $"/room-images/{url}";
+    }
+}

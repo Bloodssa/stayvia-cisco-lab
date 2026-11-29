@@ -1,0 +1,53 @@
+<article class="offer-card">
+    <div class="offer-head">
+        <div>
+            <span class="offer-type">@RoomTypeName</span>
+            <h3>@SeasonName</h3>
+        </div>
+        <StatusBadge Status="@Status" />
+    </div>
+
+    <div class="offer-badges">
+        <span class="offer-effect @(IsDiscount ? "is-discount" : "is-peak")">@EffectLabel</span>
+        <span class="subtext">@Format.Date(StartDate) – @Format.Date(EndDate)</span>
+    </div>
+
+    <p class="offer-example">
+        <span>@RoomTypeName weekday: </span>
+        @if (IsDiscount)
+        {
+            <s class="price-old">@Format.Money(BaseWeekdayRate)</s>
+            <text> </text>
+        }
+        else
+        {
+            <span>@Format.Money(BaseWeekdayRate)</span>
+            <span> &rarr; </span>
+        }
+        <strong>@Format.Money(AdjustedWeekdayRate)</strong>
+        <span class="subtext"> / night</span>
+    </p>
+
+    <div class="offer-foot">
+        <a class="btn-outline btn-sm" href="@CheckDatesHref">Check dates</a>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public string SeasonName { get; set; } = "";
+    [Parameter, EditorRequired] public string RoomTypeName { get; set; } = "";
+    [Parameter, EditorRequired] public string Status { get; set; } = "";
+    [Parameter, EditorRequired] public DateOnly StartDate { get; set; }
+    [Parameter, EditorRequired] public DateOnly EndDate { get; set; }
+    [Parameter, EditorRequired] public decimal RateMultiplier { get; set; }
+    [Parameter, EditorRequired] public decimal BaseWeekdayRate { get; set; }
+    [Parameter, EditorRequired] public string CheckDatesHref { get; set; } = "/rooms";
+
+    private bool IsDiscount => RateMultiplier < 1m;
+    private decimal AdjustedWeekdayRate => Math.Round(BaseWeekdayRate * RateMultiplier, 2);
+
+    private string EffectLabel => IsDiscount
+        ? $"{Math.Round((1m - RateMultiplier) * 100m):0}% off"
+        : $"Peak season +{Math.Round((RateMultiplier - 1m) * 100m):0}%";
+}
+

@@ -1,0 +1,112 @@
+@page "/frontdesk/service-requests"
+@inject MockStore Store
+@inject NavigationManager Nav
+
+<PageTitle>Service requests · Stayvia</PageTitle>
+
+<PageHeader Title="Service requests" Subtitle="Approve or decline guest requests for breakfast, laundry, transfers and spa." />
+
+<Tabs Items="@StatusTabs" ActiveKey="@ActiveTab" AriaLabel="Service request status" />
+
+@if (!string.IsNullOrWhiteSpace(Notice))
+{
+    <div class="alert alert-success" role="status">
+        @Notice
+    </div>
+}
+
+@if (FilteredRequests.Count == 0)
+{
+    <EmptyState IconName="bell" Title="@($"No {ActiveTab.ToLowerInvariant()} requests")" Text="Requests matching this status will appear here." />
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Reservation</th>
+                    <th scope="col">Guest</th>
+                    <th scope="col">Room</th>
+                    <th scope="col">Service</th>
+                    <th scope="col" class="num">Qty</th>
+                    <th scope="col" class="num">Subtotal</th>
+                    <th scope="col">Requested</th>
+                    <th scope="col" class="actions-col">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in FilteredRequests)
+                {
+                    var res = Store.GetReservation(item.reservation_id);
+                    var guest = res is null ? null : Store.GetUser(res.user_id);
+                    var room = res is null ? null : Store.GetRoom(res.room_id);
+                    var svc = Store.GetService(item.service_id);
+                    <tr>
+                        <td>
+                            <a href="/frontdesk/reservations/@item.reservation_id"><strong>#@item.reservation_id</strong></a>
+                        </td>
+                        <td>@(guest?.full_name ?? "Guest")</td>
+                        <td>Room @(room?.room_number ?? "—")</td>
+                        <td>
+                            <strong>@(svc?.name ?? "Service")</strong>
+                            @if (!string.IsNullOrWhiteSpace(item.notes))
+                            {
+                                <span class="table-sub">@item.notes</span>
+                            }
+                        </td>
+                        <td class="num">@item.quantity</td>
+                        <td class="num"><strong>@Format.Money(item.subtotal)</strong></td>
+                        <td>@Format.Date(item.requested_date)</td>
+                        <td class="actions-col">
+                            <div class="table-actions">
+                                @if (item.status == "Pending")
+                                {
+                                    <a class="btn-lime btn-sm" href="/frontdesk/service-requests?tab=Pending&approve=@item.reservation_service_id">Approve</a>
+                                    <a class="btn-outline btn-sm btn-danger-outline" href="/frontdesk/service-requests?tab=Pending&decline=@item.reservation_service_id">Decline</a>
+                                }
+                                else
+                                {
+                                    <StatusBadge Status="@item.status" />
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    [SupplyParameterFromQuery(Name = "approve")] public long? ApproveId { get; set; }
+    [SupplyParameterFromQuery(Name = "decline")] public long? DeclineId { get; set; }
+    [SupplyParameterFromQuery(Name = "notice")] public string? Notice { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (ApproveId.HasValue && Store.UpdateServiceRequestStatus(ApproveId.Value, "Approved"))
+        {
+            Nav.NavigateTo($"/frontdesk/service-requests?tab=Pending&notice={Uri.EscapeDataString($"Approved request #{ApproveId.Value}")}");
+        }
+        else if (DeclineId.HasValue && Store.UpdateServiceRequestStatus(DeclineId.Value, "Declined"))
+        {
+            Nav.NavigateTo($"/frontdesk/service-requests?tab=Pending&notice={Uri.EscapeDataString($"Declined request #{DeclineId.Value}")}");
+        }
+    }
+
+    private string ActiveTab => string.IsNullOrWhiteSpace(Tab) ? "Pending" : Tab!;
+
+    private IReadOnlyList<TabItem> StatusTabs => new[]
+    {
+        new TabItem("Pending", "Pending", "/frontdesk/service-requests?tab=Pending", Store.ReservationServices.Count(s => s.status == "Pending")),
+        new TabItem("Approved", "Approved", "/frontdesk/service-requests?tab=Approved", Store.ReservationServices.Count(s => s.status == "Approved")),
+        new TabItem("Declined", "Declined", "/frontdesk/service-requests?tab=Declined", Store.ReservationServices.Count(s => s.status == "Declined"))
+    };
+
+    private IReadOnlyList<ReservationServiceRow> FilteredRequests => Store.ReservationServices
+        .Where(s => string.Equals(s.status, ActiveTab, StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(s => s.requested_date)
+        .ToList();
+}

@@ -1,0 +1,113 @@
+@page "/admin/users/new"
+@page "/admin/users/{Id:int}/edit"
+@inject MockStore Store
+@inject NavigationManager Nav
+
+<PageTitle>@(IsEdit ? $"Edit {Form.FullName}" : "Add staff") · Stayvia</PageTitle>
+
+<PageHeader Title="@(IsEdit ? $"Edit {Form.FullName}" : "Add staff")" Subtitle="@(IsEdit ? "Update user contact details and role." : "Create a Front desk or Administrator account.")">
+    <Actions>
+        <a class="btn-outline" href="/admin/users">Back to users</a>
+    </Actions>
+</PageHeader>
+
+<EditForm Model="Form" FormName="user-form" OnValidSubmit="HandleSubmit" class="panel">
+    <FormSection Title="Profile" Description="Full name, login username and contact info.">
+        <div class="form-grid">
+            <div class="field">
+                <label for="usr-name">Full name</label>
+                <input id="usr-name" name="Form.FullName" type="text" class="input" value="@Form.FullName" placeholder="Clarissa Mendoza" />
+            </div>
+            <div class="field">
+                <label for="usr-username">Username</label>
+                <input id="usr-username" name="Form.Username" type="text" class="input" value="@Form.Username" placeholder="cmendoza" />
+            </div>
+        </div>
+
+        <div class="form-grid">
+            <div class="field">
+                <label for="usr-email">Email</label>
+                <input id="usr-email" name="Form.Email" type="email" class="input" value="@Form.Email" placeholder="name@stayvia.ph" />
+            </div>
+            <div class="field">
+                <label for="usr-contact">Contact number</label>
+                <input id="usr-contact" name="Form.ContactNumber" type="text" class="input" value="@Form.ContactNumber" placeholder="0917-555-0100" />
+            </div>
+        </div>
+
+        <div class="field">
+            <label for="usr-address">Address</label>
+            <input id="usr-address" name="Form.Address" type="text" class="input" value="@Form.Address" placeholder="Makati City, Metro Manila" />
+        </div>
+    </FormSection>
+
+    <FormSection Title="Access" Description="Staff role and initial credentials.">
+        <div class="form-grid">
+            <div class="field">
+                <label for="usr-role">Role</label>
+                <select id="usr-role" name="Form.Role" class="input">
+                    <option value="@UserRoles.FrontDesk" selected="@(Form.Role == UserRoles.FrontDesk)">Front desk</option>
+                    <option value="@UserRoles.Admin" selected="@(Form.Role == UserRoles.Admin)">Admin</option>
+                    @if (IsEdit && Form.Role == UserRoles.Guest)
+                    {
+                        <option value="@UserRoles.Guest" selected>Guest</option>
+                    }
+                </select>
+            </div>
+            @if (!IsEdit)
+            {
+                <div class="field">
+                    <label for="usr-pass">Temporary password</label>
+                    <input id="usr-pass" name="Form.TemporaryPassword" type="password" class="input" value="@Form.TemporaryPassword" placeholder="Minimum 8 characters" />
+                </div>
+            }
+        </div>
+    </FormSection>
+
+    <div class="form-footer">
+        <a class="btn-outline" href="/admin/users">Cancel</a>
+        <button type="submit" class="btn-lime">@(IsEdit ? "Save changes" : "Create staff account")</button>
+    </div>
+</EditForm>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    [SupplyParameterFromForm] public UserFormModel Form { get; set; } = new();
+
+    private bool IsEdit => Id.HasValue;
+
+    protected override void OnInitialized()
+    {
+        if (IsEdit && string.IsNullOrWhiteSpace(Form.FullName))
+        {
+            var existing = Store.GetUser(Id!.Value);
+            if (existing is not null)
+            {
+                Form.FullName = existing.full_name;
+                Form.Username = existing.username;
+                Form.Email = existing.email;
+                Form.ContactNumber = existing.contact_number;
+                Form.Address = existing.address;
+                Form.Role = existing.role;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(Form.Role)) Form.Role = UserRoles.FrontDesk;
+    }
+
+    private void HandleSubmit()
+    {
+        Store.SaveUser(Id, Form.FullName, Form.Username, Form.Email, Form.Role, Form.ContactNumber, Form.Address);
+        Nav.NavigateTo("/admin/users");
+    }
+
+    public sealed class UserFormModel
+    {
+        public string FullName { get; set; } = "";
+        public string Username { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string ContactNumber { get; set; } = "";
+        public string Address { get; set; } = "";
+        public string Role { get; set; } = UserRoles.FrontDesk;
+        public string TemporaryPassword { get; set; } = "";
+    }
+}

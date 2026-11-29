@@ -1,0 +1,48 @@
+/* Link-based tabs (static SSR) */
+.tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-bottom: 1px solid var(--color-border);
+    margin-bottom: 20px;
+    overflow-x: auto;
+}
+
+.tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    color: var(--color-muted);
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color .15s, border-color .15s;
+}
+
+    .tab:hover {
+        color: var(--color-text);
+    }
+
+    .tab.active {
+        color: var(--color-text);
+        border-bottom-color: var(--color-text);
+    }
+
+.tab-count {
+    padding: 1px 7px;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    color: var(--color-muted);
+    font-size: 12px;
+    font-weight: var(--weight-medium);
+}
+
+.tab.active .tab-count {
+    background: var(--color-accent);
+    color: var(--color-on-primary);
+}
+

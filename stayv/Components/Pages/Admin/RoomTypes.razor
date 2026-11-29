@@ -1,0 +1,44 @@
+@page "/admin/room-types"
+@inject MockStore Store
+
+<PageTitle>Room types · Stayvia</PageTitle>
+
+<PageHeader Title="Room types" Subtitle="Base weekday/weekend rates and occupancy limits.">
+    <Actions>
+        <a class="btn-lime" href="/admin/room-types/new">
+            <Icon Name="plus" Size="16" />
+            <span>Add room type</span>
+        </a>
+    </Actions>
+</PageHeader>
+
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Name</th>
+                <th scope="col" class="num">Weekday rate</th>
+                <th scope="col" class="num">Weekend rate</th>
+                <th scope="col" class="num">Max occupancy</th>
+                <th scope="col" class="num">Rooms</th>
+                <th scope="col" class="actions-col">Edit</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var rt in Store.RoomTypes)
+            {
+                var count = Store.Rooms.Count(r => r.room_type_id == rt.room_type_id);
+                <tr>
+                    <td><strong>@rt.name</strong></td>
+                    <td class="num">@Format.Money(rt.base_week_day_rate)</td>
+                    <td class="num">@Format.Money(rt.base_week_end_rate)</td>
+                    <td class="num">@rt.max_occupancy guest(s)</td>
+                    <td class="num">@count</td>
+                    <td class="actions-col">
+                        <a class="btn-outline btn-sm" href="/admin/room-types/@rt.room_type_id/edit">Edit</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

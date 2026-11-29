@@ -1,0 +1,99 @@
+@page "/admin/reports/revenue"
+@inject MockStore Store
+
+<PageTitle>Revenue by room type · Stayvia</PageTitle>
+
+<PageHeader Title="Revenue by room type" Subtitle="Bookings, nights sold and revenue per room category.">
+    <Actions>
+        <a class="btn-outline" href="/admin/reports">All reports</a>
+        <a class="btn-outline" href="/admin/reports/revenue?from=@From&to=@To&export=pdf">
+            <Icon Name="download" Size="16" />
+            <span>Export PDF</span>
+        </a>
+        <button type="button" class="btn-lime" onclick="window.print()">
+            <Icon Name="printer" Size="16" />
+            <span>Print</span>
+        </button>
+    </Actions>
+</PageHeader>
+
+@if (Export == "pdf")
+{
+    <div class="alert alert-success no-print" role="status">PDF export queued for Revenue by room type (UI mock only).</div>
+}
+
+<FilterBar Action="/admin/reports/revenue" ResetHref="/admin/reports/revenue">
+    <div class="field">
+        <label for="rev-from">From date</label>
+        <input id="rev-from" name="from" type="date" class="input" value="@From" />
+    </div>
+    <div class="field">
+        <label for="rev-to">To date</label>
+        <input id="rev-to" name="to" type="date" class="input" value="@To" />
+    </div>
+</FilterBar>
+
+<div class="stat-grid">
+    <StatCard Label="Total revenue" Value="@Format.Money(Rows.Sum(r => r.Revenue))" />
+    <StatCard Label="Total bookings" Value="@Rows.Sum(r => r.Bookings).ToString()" />
+    <StatCard Label="Nights sold" Value="@Rows.Sum(r => r.Nights).ToString()" />
+</div>
+
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Room type</th>
+                <th scope="col" class="num">Bookings</th>
+                <th scope="col" class="num">Nights sold</th>
+                <th scope="col" class="num">Revenue</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Rows)
+            {
+                <tr>
+                    <td><strong>@row.Name</strong></td>
+                    <td class="num">@row.Bookings</td>
+                    <td class="num">@row.Nights</td>
+                    <td class="num"><strong>@Format.Money(row.Revenue)</strong></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
+    [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
+
+    private IReadOnlyList<(string Name, int Bookings, int Nights, decimal Revenue)> Rows
+    {
+        get
+        {
+            var hasFrom = DateOnly.TryParse(From, out var fromDate);
+            var hasTo = DateOnly.TryParse(To, out var toDate);
+
+            var validReservations = Store.Reservations
+                .Where(r => r.status != "Cancelled")
+                .Where(r => !hasFrom || r.check_in_date >= fromDate)
+                .Where(r => !hasTo || r.check_in_date <= toDate)
+                .ToList();
+
+            return Store.RoomTypes.Select(rt =>
+            {
+                var matching = validReservations
+                    .Where(r => Store.GetRoom(r.room_id)?.room_type_id == rt.room_type_id)
+                    .ToList();
+                return (
+                    rt.name,
+                    matching.Count,
+                    matching.Sum(Store.GetNights),
+                    matching.Sum(r => r.total_amount)
+                );
+            }).OrderByDescending(x => x.Item4).ToList();
+        }
+    }
+}
+

@@ -1,0 +1,40 @@
+@page "/admin/services"
+@inject MockStore Store
+
+<PageTitle>Services · Stayvia</PageTitle>
+
+<PageHeader Title="Services" Subtitle="Hotel add-on services available for reservations.">
+    <Actions>
+        <a class="btn-lime" href="/admin/services/new">
+            <Icon Name="plus" Size="16" />
+            <span>Add service</span>
+        </a>
+    </Actions>
+</PageHeader>
+
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Name</th>
+                <th scope="col" class="num">Price</th>
+                <th scope="col" class="num">Times requested</th>
+                <th scope="col" class="actions-col">Edit</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var svc in Store.Services)
+            {
+                var requested = Store.ReservationServices.Count(rs => rs.service_id == svc.service_id);
+                <tr>
+                    <td><strong>@svc.name</strong></td>
+                    <td class="num">@Format.Money(svc.price)</td>
+                    <td class="num">@requested</td>
+                    <td class="actions-col">
+                        <a class="btn-outline btn-sm" href="/admin/services/@svc.service_id/edit">Edit</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

@@ -1,0 +1,81 @@
+@page "/admin/reports/occupancy"
+@inject MockStore Store
+
+<PageTitle>Daily occupancy report · Stayvia</PageTitle>
+
+<PageHeader Title="Daily occupancy" Subtitle="@($"Snapshot for {Format.Date(TargetDate)}")">
+    <Actions>
+        <a class="btn-outline" href="/admin/reports">All reports</a>
+        <a class="btn-outline" href="/admin/reports/occupancy?date=@Format.DateIso(TargetDate)&export=pdf">
+            <Icon Name="download" Size="16" />
+            <span>Export PDF</span>
+        </a>
+        <button type="button" class="btn-lime" onclick="window.print()">
+            <Icon Name="printer" Size="16" />
+            <span>Print</span>
+        </button>
+    </Actions>
+</PageHeader>
+
+@if (Export == "pdf")
+{
+    <div class="alert alert-success no-print" role="status">PDF export queued for Daily occupancy (UI mock only).</div>
+}
+
+<FilterBar Action="/admin/reports/occupancy" ResetHref="/admin/reports/occupancy">
+    <div class="field">
+        <label for="occ-date">Report date</label>
+        <input id="occ-date" name="date" type="date" class="input" value="@Format.DateIso(TargetDate)" />
+    </div>
+</FilterBar>
+
+<div class="stat-grid">
+    <StatCard Label="Total rooms" Value="@Store.Rooms.Count.ToString()" />
+    <StatCard Label="Occupied" Value="@OccupiedCount.ToString()" />
+    <StatCard Label="Available" Value="@AvailableCount.ToString()" />
+    <StatCard Label="Occupancy rate" Value="@($"{OccupancyRate:0}%")" />
+</div>
+
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Room</th>
+                <th scope="col">Type</th>
+                <th scope="col" class="num">Floor</th>
+                <th scope="col">Guest</th>
+                <th scope="col">Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var rm in Store.Rooms.OrderBy(r => r.room_number))
+            {
+                var rt = Store.GetRoomType(rm.room_type_id);
+                var activeRes = Store.Reservations.FirstOrDefault(r =>
+                    r.room_id == rm.room_id &&
+                    r.status != "Cancelled" &&
+                    r.check_in_date <= TargetDate &&
+                    r.check_out_date > TargetDate);
+                var guest = activeRes is null ? null : Store.GetUser(activeRes.user_id);
+                <tr>
+                    <td><strong>Room @rm.room_number</strong></td>
+                    <td>@(rt?.name ?? "—")</td>
+                    <td class="num">@rm.floor_number</td>
+                    <td>@(guest?.full_name ?? "—")</td>
+                    <td><StatusBadge Status="@(activeRes is not null ? "Occupied" : rm.status)" /></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")] public string? Date { get; set; }
+    [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
+
+    private DateOnly TargetDate => DateOnly.TryParse(Date, out var d) ? d : Store.Today;
+    private int OccupiedCount => Store.Rooms.Count(r => r.status == "Occupied");
+    private int AvailableCount => Store.Rooms.Count(r => r.status == "Available");
+    private double OccupancyRate => Store.Rooms.Count == 0 ? 0 : (OccupiedCount * 100.0) / Store.Rooms.Count;
+}
+

@@ -1,0 +1,20 @@
+<nav class="tabs" aria-label="@AriaLabel">
+    @foreach (var tab in Items)
+    {
+        var isActive = string.Equals(tab.Key, ActiveKey, StringComparison.OrdinalIgnoreCase);
+        <a href="@tab.Href" class="tab @(isActive ? "active" : null)" aria-current="@(isActive ? "page" : null)">
+            <span>@tab.Label</span>
+            @if (tab.Count.HasValue)
+            {
+                <span class="tab-count">@tab.Count.Value</span>
+            }
+        </a>
+    }
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TabItem> Items { get; set; } = Array.Empty<TabItem>();
+    [Parameter] public string? ActiveKey { get; set; }
+    [Parameter] public string AriaLabel { get; set; } = "Sections";
+}
+

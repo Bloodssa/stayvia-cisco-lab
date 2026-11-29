@@ -1,0 +1,267 @@
+@page "/frontdesk/reservations/{Id:int}"
+@inject MockStore Store
+@inject NavigationManager Nav
+
+<PageTitle>Reservation #@Id · Stayvia</PageTitle>
+
+@if (Reservation is null)
+{
+    <PageHeader Title="Reservation not found" Subtitle="This booking does not exist.">
+        <Actions>
+            <a class="btn-outline" href="/frontdesk/reservations">Back to reservations</a>
+        </Actions>
+    </PageHeader>
+    <EmptyState IconName="calendar" Title="No matching reservation" Text="Check the reservation number and try again." />
+}
+else
+{
+    <PageHeader Title="@($"Reservation #{Reservation.reservation_id}")" Subtitle="@($"Booked {Format.Date(Reservation.date_booked)} · Billing statement")">
+        <Actions>
+            <StatusBadge Status="@Reservation.status" />
+            @if (Reservation.status == "Pending")
+            {
+                <a class="btn-lime" href="/frontdesk/reservations/@Id?action=confirm">Confirm</a>
+            }
+            @if (Reservation.status is "Pending" or "Confirmed")
+            {
+                <a class="btn-outline" href="/frontdesk/reservations/@Id?action=checkin">Check in</a>
+            }
+            @if (Reservation.status == "Checked-in")
+            {
+                <a class="btn-outline" href="/frontdesk/reservations/@Id?action=checkout">Check out</a>
+            }
+            @if (Reservation.status is "Pending" or "Confirmed")
+            {
+                <a class="btn-outline btn-danger-outline" href="/frontdesk/reservations/@Id?action=cancel">Cancel</a>
+            }
+            <a class="btn-lime" href="/frontdesk/payments/new?reservationId=@Reservation.reservation_id">Record payment</a>
+            <a class="btn-outline" href="/frontdesk/service-requests">Add service</a>
+            <button type="button" class="btn-outline" onclick="window.print()">
+                <Icon Name="printer" Size="16" />
+                <span>Print / PDF</span>
+            </button>
+        </Actions>
+    </PageHeader>
+
+    @if (!string.IsNullOrWhiteSpace(Notice))
+    {
+        <div class="alert alert-success no-print" role="status">
+            Reservation #@Reservation.reservation_id updated: <strong>@Notice</strong>.
+        </div>
+    }
+
+    <div class="dash-grid">
+        <section class="panel">
+            <h2>Guest info</h2>
+            <div class="summary-rows">
+                <div class="summary-row">
+                    <span class="subtext">Full name</span>
+                    <strong>@(Guest?.full_name ?? "—")</strong>
+                </div>
+                <div class="summary-row">
+                    <span class="subtext">Email</span>
+                    <span>@(Guest?.email ?? "—")</span>
+                </div>
+                <div class="summary-row">
+                    <span class="subtext">Contact</span>
+                    <span>@(Guest?.contact_number ?? "—")</span>
+                </div>
+                <div class="summary-row">
+                    <span class="subtext">Address</span>
+                    <span>@(Guest?.address ?? "—")</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Stay info</h2>
+            <div class="summary-rows">
+                <div class="summary-row">
+                    <span class="subtext">Room</span>
+                    <strong>Room @(Room?.room_number ?? "—") · @(RoomType?.name ?? "")</strong>
+                </div>
+                <div class="summary-row">
+                    <span class="subtext">Check-in</span>
+                    <span>@Format.Date(Reservation.check_in_date)</span>
+                </div>
+                <div class="summary-row">
+                    <span class="subtext">Check-out</span>
+                    <span>@Format.Date(Reservation.check_out_date)</span>
+                </div>
+                <div class="summary-row">
+                    <span class="subtext">Nights / Guests</span>
+                    <span>@Nights night(s) · @Reservation.NumGuests guest(s)</span>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Reservation.Notes))
+                {
+                    <div class="summary-row">
+                        <span class="subtext">Guest note</span>
+                        <span>@Reservation.Notes</span>
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+
+    <div class="stack-lg">
+        <section class="panel">
+            <h2>Room charges</h2>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Room &amp; rate</th>
+                            <th scope="col" class="num">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var night in NightBreakdown)
+                        {
+                            <tr>
+                                <td>@Format.Date(night.Date)</td>
+                                <td>Room @(Room?.room_number) · @night.Kind</td>
+                                <td class="num">@Format.Money(night.Rate)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Services</h2>
+            @if (Services.Count == 0)
+            {
+                <p class="empty-state">No add-on services recorded for this reservation.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Service</th>
+                                <th scope="col" class="num">Qty</th>
+                                <th scope="col">Status</th>
+                                <th scope="col" class="num">Subtotal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Services)
+                            {
+                                var svc = Store.GetService(item.service_id);
+                                <tr>
+                                    <td>@(svc?.name ?? "Service")</td>
+                                    <td class="num">@item.quantity</td>
+                                    <td><StatusBadge Status="@item.status" /></td>
+                                    <td class="num">@Format.Money(item.subtotal)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="panel">
+            <h2>Payments</h2>
+            @if (Payments.Count == 0)
+            {
+                <p class="empty-state">No payments recorded yet.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Date</th>
+                                <th scope="col">Type</th>
+                                <th scope="col">Method</th>
+                                <th scope="col" class="num">Amount paid</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in Payments)
+                            {
+                                <tr>
+                                    <td>@Format.Date(p.payment_date)</td>
+                                    <td>@p.payment_name</td>
+                                    <td>@p.payment_method</td>
+                                    <td class="num">@Format.Money(p.amount_paid)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="panel">
+            <h2>Statement totals</h2>
+            <div class="summary-rows">
+                <div class="summary-row muted">
+                    <span>Total charges</span>
+                    <span>@Format.Money(Reservation.total_amount)</span>
+                </div>
+                <div class="summary-row muted">
+                    <span>Total paid</span>
+                    <span>@Format.Money(PaidAmount)</span>
+                </div>
+                <div class="summary-row total">
+                    <span>Remaining balance</span>
+                    <span>@Format.Money(Balance)</span>
+                </div>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [SupplyParameterFromQuery(Name = "action")] public string? Action { get; set; }
+    [SupplyParameterFromQuery(Name = "notice")] public string? Notice { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (string.IsNullOrWhiteSpace(Action)) return;
+
+        var newStatus = Action.ToLowerInvariant() switch
+        {
+            "confirm" => "Confirmed",
+            "checkin" => "Checked-in",
+            "checkout" => "Checked-out",
+            "cancel" => "Cancelled",
+            _ => null
+        };
+
+        if (newStatus is not null && Store.UpdateReservationStatus(Id, newStatus))
+        {
+            Nav.NavigateTo($"/frontdesk/reservations/{Id}?notice={Uri.EscapeDataString(newStatus)}");
+        }
+    }
+
+    private ReservationRow? Reservation => Store.GetReservation(Id);
+    private UserRow? Guest => Reservation is null ? null : Store.GetUser(Reservation.user_id);
+    private RoomRow? Room => Reservation is null ? null : Store.GetRoom(Reservation.room_id);
+    private RoomTypeRow? RoomType => Room is null ? null : Store.GetRoomType(Room.room_type_id);
+    private int Nights => Reservation is null ? 0 : Store.GetNights(Reservation);
+
+    private IReadOnlyList<ReservationServiceRow> Services => Store.ReservationServices
+        .Where(s => s.reservation_id == Id)
+        .ToList();
+
+    private IReadOnlyList<PaymentRow> Payments => Store.Payments
+        .Where(p => p.reservation_id == Id)
+        .OrderBy(p => p.payment_date)
+        .ToList();
+
+    private decimal PaidAmount => Store.GetPaidAmount(Id);
+    private decimal Balance => Reservation is null ? 0m : Store.GetBalance(Reservation);
+
+    private IReadOnlyList<NightlyQuote> NightBreakdown =>
+        Reservation is null || RoomType is null
+            ? []
+            : Pricing.Quote(RoomType, Reservation.check_in_date, Reservation.check_out_date, Store.SeasonalRates).Nights;
+}

@@ -1,0 +1,53 @@
+@page "/admin/reports"
+
+<PageTitle>Reports · Stayvia</PageTitle>
+
+<PageHeader Title="Reports" Subtitle="Operational and financial summaries ready to print or export." />
+
+<div class="report-grid">
+    <article class="report-card">
+        <div>
+            <div class="report-icon"><Icon Name="bed" Size="20" /></div>
+            <h2>Daily occupancy</h2>
+            <p>Room-by-room occupancy breakdown and availability rate for a selected date.</p>
+        </div>
+        <a class="btn-outline" href="/admin/reports/occupancy">Open report</a>
+    </article>
+
+    <article class="report-card">
+        <div>
+            <div class="report-icon"><Icon Name="file-text" Size="20" /></div>
+            <h2>Reservation / billing statement</h2>
+            <p>Detailed room charges, add-on services, payments and remaining balance per booking.</p>
+        </div>
+        <a class="btn-outline" href="/admin/reports/billing">Open report</a>
+    </article>
+
+    <article class="report-card">
+        <div>
+            <div class="report-icon"><Icon Name="chart" Size="20" /></div>
+            <h2>Revenue by room type</h2>
+            <p>Bookings count, nights sold and total revenue grouped by room category.</p>
+        </div>
+        <a class="btn-outline" href="/admin/reports/revenue">Open report</a>
+    </article>
+
+    <article class="report-card">
+        <div>
+            <div class="report-icon"><Icon Name="arrivals" Size="20" /></div>
+            <h2>Upcoming check-ins / check-outs</h2>
+            <p>Scheduled arrivals and departures within a selected date window.</p>
+        </div>
+        <a class="btn-outline" href="/admin/reports/upcoming">Open report</a>
+    </article>
+
+    <article class="report-card">
+        <div>
+            <div class="report-icon"><Icon Name="users" Size="20" /></div>
+            <h2>Guest transaction history</h2>
+            <p>Full reservation and payment ledger for a specific guest.</p>
+        </div>
+        <a class="btn-outline" href="/admin/reports/guest-history">Open report</a>
+    </article>
+</div>
+

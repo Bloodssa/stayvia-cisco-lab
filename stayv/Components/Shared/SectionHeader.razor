@@ -1,0 +1,27 @@
+<div class="section-head">
+    <div class="section-head-copy">
+        @if (!string.IsNullOrWhiteSpace(Label))
+        {
+            <span class="section-label">@Label</span>
+        }
+        <h2>@Title</h2>
+        @if (!string.IsNullOrWhiteSpace(Text))
+        {
+            <p class="subtext">@Text</p>
+        }
+    </div>
+    @if (Action is not null)
+    {
+        <div class="section-head-action">
+            @Action
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Label { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public RenderFragment? Action { get; set; }
+}
+

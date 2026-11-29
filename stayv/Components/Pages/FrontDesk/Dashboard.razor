@@ -1,21 +1,146 @@
 ﻿@page "/frontdesk"
+@inject MockStore Store
 
 <PageTitle>Front desk · Stayvia</PageTitle>
 
 <PageHeader Title="Front desk" Subtitle="Today's arrivals, departures and requests.">
     <Actions>
-        <a class="btn-lime" href="/frontdesk/reservations/new">New reservation</a>
+        <a class="btn-lime" href="/frontdesk/reservations/new">
+            <Icon Name="plus" Size="16" />
+            <span>New reservation</span>
+        </a>
     </Actions>
 </PageHeader>
 
 <div class="stat-grid">
-    <StatCard Label="Arrivals today" Value="—" />
-    <StatCard Label="Departures today" Value="—" />
-    <StatCard Label="In-house guests" Value="—" />
-    <StatCard Label="Pending service requests" Value="—" />
+    <StatCard Label="Arrivals today" Value="@ArrivalsToday.Count.ToString()" Hint="@Format.Date(Store.Today)" />
+    <StatCard Label="Departures today" Value="@DeparturesToday.Count.ToString()" Hint="@Format.Date(Store.Today)" />
+    <StatCard Label="In-house guests" Value="@InHouseCount.ToString()" Hint="Currently checked-in" />
+    <StatCard Label="Pending service requests" Value="@PendingRequestsCount.ToString()" Hint="Awaiting action" />
 </div>
 
-<section class="panel">
-    <h2>Today's arrivals</h2>
-    <p class="empty-state">No arrivals scheduled.</p>
-</section>
+<div class="stack-lg">
+    <section class="panel">
+        <div class="panel-head">
+            <h2>Today's arrivals</h2>
+            <a class="btn-outline btn-sm" href="/frontdesk/arrivals?tab=arrivals">View all</a>
+        </div>
+
+        @if (ArrivalsToday.Count == 0)
+        {
+            <EmptyState IconName="arrivals" Title="No arrivals today" Text="There are no scheduled check-ins for today." />
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Guest</th>
+                            <th scope="col">Room</th>
+                            <th scope="col" class="num">Nights</th>
+                            <th scope="col">Status</th>
+                            <th scope="col" class="num">Balance</th>
+                            <th scope="col" class="actions-col">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in ArrivalsToday)
+                        {
+                            var guest = Store.GetUser(r.user_id);
+                            var room = Store.GetRoom(r.room_id);
+                            var roomType = room is null ? null : Store.GetRoomType(room.room_type_id);
+                            var balance = Store.GetBalance(r);
+                            <tr>
+                                <td>
+                                    <strong>@(guest?.full_name ?? "Guest")</strong>
+                                    <span class="table-sub">#@r.reservation_id</span>
+                                </td>
+                                <td>
+                                    <strong>Room @(room?.room_number ?? "—")</strong>
+                                    <span class="table-sub">@(roomType?.name ?? "")</span>
+                                </td>
+                                <td class="num">@Store.GetNights(r)</td>
+                                <td><StatusBadge Status="@r.status" /></td>
+                                <td class="num">@Format.Money(balance)</td>
+                                <td class="actions-col">
+                                    <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.reservation_id">View</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="panel">
+        <div class="panel-head">
+            <h2>Today's departures</h2>
+            <a class="btn-outline btn-sm" href="/frontdesk/arrivals?tab=departures">View all</a>
+        </div>
+
+        @if (DeparturesToday.Count == 0)
+        {
+            <EmptyState IconName="calendar" Title="No departures today" Text="There are no scheduled check-outs for today." />
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Guest</th>
+                            <th scope="col">Room</th>
+                            <th scope="col" class="num">Nights</th>
+                            <th scope="col">Status</th>
+                            <th scope="col" class="num">Balance</th>
+                            <th scope="col" class="actions-col">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in DeparturesToday)
+                        {
+                            var guest = Store.GetUser(r.user_id);
+                            var room = Store.GetRoom(r.room_id);
+                            var roomType = room is null ? null : Store.GetRoomType(room.room_type_id);
+                            var balance = Store.GetBalance(r);
+                            <tr>
+                                <td>
+                                    <strong>@(guest?.full_name ?? "Guest")</strong>
+                                    <span class="table-sub">#@r.reservation_id</span>
+                                </td>
+                                <td>
+                                    <strong>Room @(room?.room_number ?? "—")</strong>
+                                    <span class="table-sub">@(roomType?.name ?? "")</span>
+                                </td>
+                                <td class="num">@Store.GetNights(r)</td>
+                                <td><StatusBadge Status="@r.status" /></td>
+                                <td class="num">@Format.Money(balance)</td>
+                                <td class="actions-col">
+                                    <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.reservation_id">View</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    private IReadOnlyList<ReservationRow> ArrivalsToday => Store.Reservations
+        .Where(r => r.check_in_date == Store.Today && r.status != "Cancelled")
+        .ToList();
+
+    private IReadOnlyList<ReservationRow> DeparturesToday => Store.Reservations
+        .Where(r => r.check_out_date == Store.Today && r.status != "Cancelled")
+        .ToList();
+
+    private int InHouseCount => Store.Reservations
+        .Count(r => r.status == "Checked-in");
+
+    private int PendingRequestsCount => Store.ReservationServices
+        .Count(s => s.status == "Pending");
+}

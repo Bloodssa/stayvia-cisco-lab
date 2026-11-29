@@ -1,0 +1,617 @@
+/* Homepage sections: hero, overlapping search card, featured rail */
+.home-section {
+    padding-top: 56px;
+    scroll-margin-top: 84px;
+}
+
+.section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.section-label {
+    display: inline-block;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: var(--weight-medium);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+}
+
+.section-head h2 {
+    font-size: clamp(24px, 3vw, 32px);
+    line-height: 1.15;
+}
+
+.section-head-copy .subtext {
+    margin-top: 6px;
+    max-width: 56ch;
+}
+
+.section-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.section-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+/* ---------- 1. Hero ---------- */
+.hero-section {
+    scroll-margin-top: 84px;
+}
+
+.hero-frame {
+    position: relative;
+    min-height: 560px;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+}
+
+.hero-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.hero-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: var(--color-surface);
+    color: var(--color-muted);
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+}
+
+.hero-panel {
+    position: relative;
+    z-index: 2;
+    max-width: 540px;
+    margin: 32px;
+    padding: 28px;
+    border-radius: var(--radius-card);
+    background: var(--color-overlay);
+    color: var(--color-on-overlay);
+}
+
+.hero-eyebrow {
+    display: inline-block;
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: var(--weight-medium);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-accent);
+}
+
+.hero-panel h1 {
+    font-size: clamp(28px, 4vw, 42px);
+    line-height: 1.08;
+    color: var(--color-on-overlay);
+}
+
+.hero-panel p {
+    margin-top: 12px;
+    font-size: 15px;
+    color: var(--color-on-overlay-muted);
+    max-width: 44ch;
+}
+
+.hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.btn-hero-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px;
+    border: 1px solid var(--color-on-overlay);
+    border-radius: var(--radius-btn);
+    background: transparent;
+    color: var(--color-on-overlay);
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color .15s;
+}
+
+.btn-hero-outline:hover {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+/* ---------- 2. Overlapping Room Search ---------- */
+.home-search-wrap {
+    position: relative;
+    z-index: 10;
+    margin-top: -42px;
+    padding-inline: 24px;
+}
+
+.home-search-card {
+    padding: 18px 20px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-background);
+}
+
+.home-search-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 0.7fr 1.1fr auto;
+    gap: 12px;
+    align-items: end;
+}
+
+.home-search-chips {
+    margin-top: 16px;
+}
+
+/* ---------- 3. Featured Rooms scroll-snap rail ---------- */
+.feature-rail {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100% - 32px) / 3);
+    gap: 16px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+}
+
+.feature-rail::-webkit-scrollbar {
+    display: none;
+}
+
+/* ---------- 4. Browse All Rooms toolbar & <details> chip dropdowns ---------- */
+.browse-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.browse-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.chip-dropdown {
+    position: relative;
+}
+
+.chip-dropdown summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.chip-dropdown summary::-webkit-details-marker {
+    display: none;
+}
+
+.chip-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 40;
+    min-width: 210px;
+    padding: 6px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-card);
+    background: var(--color-background);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.chip-menu a {
+    display: flex;
+    align-items: center;
+    min-height: 38px;
+    padding: 6px 12px;
+    border-radius: var(--radius-control);
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+    text-decoration: none;
+}
+
+.chip-menu a:hover {
+    background: var(--color-surface);
+}
+
+.chip-menu a.is-selected {
+    background: var(--color-ink-green);
+    color: var(--color-on-dark);
+}
+
+.browse-more {
+    margin-top: 20px;
+    display: flex;
+    justify-content: flex-start;
+}
+
+/* ---------- 6. Amenities & Add-on Services ---------- */
+.split-grid {
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    gap: 32px;
+    align-items: start;
+}
+
+.facilities-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.facilities-grid .amenity-chip {
+    padding: 8px 14px;
+    font-size: 13px;
+}
+
+.addons-block {
+    margin-top: 32px;
+    padding-top: 24px;
+    border-top: 1px solid var(--color-border);
+}
+
+.addons-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.addons-head h3 {
+    font-size: 18px;
+}
+
+.addons-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.addons-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.addons-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: var(--weight-medium);
+}
+
+.addons-name .icon {
+    color: var(--color-muted);
+}
+
+.addons-price {
+    font-size: 15px;
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 7. About & Facts ---------- */
+.about-grid {
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    gap: 32px;
+    align-items: center;
+}
+
+.about-media {
+    aspect-ratio: 4 / 3;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    overflow: hidden;
+}
+
+.about-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.about-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    height: 100%;
+    padding: 20px;
+    color: var(--color-muted);
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+    text-align: center;
+}
+
+.about-copy p {
+    margin-top: 12px;
+    font-size: 15px;
+    max-width: 56ch;
+}
+
+.facts-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--color-border);
+}
+
+.fact-item strong {
+    display: block;
+    font-size: 26px;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.fact-item span {
+    display: block;
+    margin-top: 4px;
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+    color: var(--color-muted);
+}
+
+/* ---------- 8. Why Choose Us (numbered list, thin dividers) ---------- */
+.why-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--color-border);
+}
+
+.why-item {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 16px;
+    padding: 20px 0;
+    border-bottom: 1px solid var(--color-border);
+    align-items: baseline;
+}
+
+.why-num {
+    font-size: 14px;
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+}
+
+.why-item h3 {
+    font-size: 17px;
+}
+
+.why-item p {
+    margin-top: 4px;
+    font-size: 14px;
+}
+
+/* ---------- 9. Contact & Location ---------- */
+.contact-grid {
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    gap: 32px;
+    align-items: stretch;
+}
+
+.contact-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-background);
+}
+
+.contact-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.contact-row .icon {
+    margin-top: 2px;
+    color: var(--color-muted);
+}
+
+.contact-row strong {
+    display: block;
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+    color: var(--color-muted);
+}
+
+.contact-row span,
+.contact-row a {
+    font-size: 15px;
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+    text-decoration: none;
+}
+
+.contact-row a:hover {
+    text-decoration: underline;
+}
+
+.map-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.map-surface {
+    position: relative;
+    flex: 1;
+    min-height: 240px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+}
+
+/* Subtle CSS street lines — no external map library */
+.map-street-h {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 48%;
+    height: 12px;
+    background: var(--color-background);
+    border-top: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.map-street-v {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 52%;
+    width: 12px;
+    background: var(--color-background);
+    border-left: 1px solid var(--color-border);
+    border-right: 1px solid var(--color-border);
+}
+
+.map-pin-badge {
+    position: relative;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: var(--radius-pill);
+    background: var(--color-text);
+    color: var(--color-on-dark);
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+}
+
+.map-pin-badge .icon {
+    color: var(--color-accent);
+}
+
+.contact-cta {
+    margin-top: 24px;
+}
+
+.contact-cta .btn-lime {
+    width: 100%;
+    height: var(--control-height);
+    font-size: 15px;
+}
+
+@media (max-width: 1023px) {
+    .home-search-wrap {
+        margin-top: 16px;
+        padding-inline: 0;
+    }
+
+    .home-search-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .home-search-grid button {
+        grid-column: span 2;
+        width: 100%;
+    }
+
+    .feature-rail {
+        grid-auto-columns: calc((100% - 16px) / 2);
+    }
+
+    .split-grid,
+    .about-grid,
+    .contact-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+    }
+}
+
+@media (max-width: 767px) {
+    .facts-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .why-item {
+        grid-template-columns: 44px minmax(0, 1fr);
+        gap: 12px;
+    }
+    .home-section {
+        padding-top: 40px;
+    }
+
+    .section-head {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .hero-frame {
+        min-height: 460px;
+    }
+
+    .hero-panel {
+        max-width: none;
+        width: 100%;
+        margin: 0;
+        border-radius: 0;
+        padding: 20px;
+    }
+
+    .feature-rail {
+        grid-auto-columns: 85%;
+    }
+}
+

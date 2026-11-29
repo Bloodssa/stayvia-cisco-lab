@@ -1,0 +1,132 @@
+@page "/frontdesk/arrivals"
+@inject MockStore Store
+@inject NavigationManager Nav
+
+<PageTitle>Arrivals &amp; departures · Stayvia</PageTitle>
+
+<PageHeader Title="Arrivals & departures" Subtitle="Check guests in and out across scheduled dates." />
+
+<Tabs Items="@ViewTabs" ActiveKey="@ActiveTab" AriaLabel="Schedule view" />
+
+<FilterBar Action="/frontdesk/arrivals" ResetHref="@($"/frontdesk/arrivals?tab={ActiveTab}")">
+    <input type="hidden" name="tab" value="@ActiveTab" />
+    <div class="field">
+        <label for="arr-from">From date</label>
+        <input id="arr-from" name="from" type="date" class="input" value="@From" />
+    </div>
+    <div class="field">
+        <label for="arr-to">To date</label>
+        <input id="arr-to" name="to" type="date" class="input" value="@To" />
+    </div>
+</FilterBar>
+
+@if (!string.IsNullOrWhiteSpace(ActionNotice))
+{
+    <div class="alert alert-success" role="status">
+        @ActionNotice
+    </div>
+}
+
+@if (FilteredRows.Count == 0)
+{
+    <EmptyState IconName="arrivals" Title="@($"No {ActiveTab} in range")" Text="Adjust the date range to see upcoming check-ins or check-outs." />
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Res #</th>
+                    <th scope="col">Guest</th>
+                    <th scope="col">Room</th>
+                    <th scope="col">@(IsDepartures ? "Check-out" : "Check-in")</th>
+                    <th scope="col" class="num">Nights</th>
+                    <th scope="col" class="num">Balance</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="actions-col">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in FilteredRows)
+                {
+                    var guest = Store.GetUser(r.user_id);
+                    var room = Store.GetRoom(r.room_id);
+                    var roomType = room is null ? null : Store.GetRoomType(room.room_type_id);
+                    var balance = Store.GetBalance(r);
+                    <tr>
+                        <td><strong>#@r.reservation_id</strong></td>
+                        <td>
+                            <strong>@(guest?.full_name ?? "Guest")</strong>
+                            <span class="table-sub">@(guest?.contact_number ?? "")</span>
+                        </td>
+                        <td>
+                            <strong>Room @(room?.room_number ?? "—")</strong>
+                            <span class="table-sub">@(roomType?.name ?? "")</span>
+                        </td>
+                        <td>@Format.Date(IsDepartures ? r.check_out_date : r.check_in_date)</td>
+                        <td class="num">@Store.GetNights(r)</td>
+                        <td class="num">@Format.Money(balance)</td>
+                        <td><StatusBadge Status="@r.status" /></td>
+                        <td class="actions-col">
+                            <div class="table-actions">
+                                @if (!IsDepartures && r.status is "Pending" or "Confirmed")
+                                {
+                                    <a class="btn-lime btn-sm" href="/frontdesk/arrivals?tab=arrivals&checkin=@r.reservation_id">Check in</a>
+                                }
+                                else if (IsDepartures && r.status == "Checked-in")
+                                {
+                                    <a class="btn-lime btn-sm" href="/frontdesk/arrivals?tab=departures&checkout=@r.reservation_id">Check out</a>
+                                }
+                                <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.reservation_id">View</a>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
+    [SupplyParameterFromQuery(Name = "checkin")] public long? CheckInId { get; set; }
+    [SupplyParameterFromQuery(Name = "checkout")] public long? CheckOutId { get; set; }
+    [SupplyParameterFromQuery(Name = "notice")] public string? ActionNotice { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (CheckInId.HasValue && Store.UpdateReservationStatus(CheckInId.Value, "Checked-in"))
+        {
+            Nav.NavigateTo($"/frontdesk/arrivals?tab={ActiveTab}&notice={Uri.EscapeDataString($"Checked in #{CheckInId.Value}")}");
+        }
+        else if (CheckOutId.HasValue && Store.UpdateReservationStatus(CheckOutId.Value, "Checked-out"))
+        {
+            Nav.NavigateTo($"/frontdesk/arrivals?tab={ActiveTab}&notice={Uri.EscapeDataString($"Checked out #{CheckOutId.Value}")}");
+        }
+    }
+
+    private bool IsDepartures => string.Equals(Tab, "departures", StringComparison.OrdinalIgnoreCase);
+    private string ActiveTab => IsDepartures ? "departures" : "arrivals";
+
+    private DateOnly FromDate => DateOnly.TryParse(From, out var d) ? d : Store.Today.AddDays(-1);
+    private DateOnly ToDate => DateOnly.TryParse(To, out var d) ? d : Store.Today.AddDays(5);
+
+    private IReadOnlyList<TabItem> ViewTabs => new[]
+    {
+        new TabItem("arrivals", "Arrivals", $"/frontdesk/arrivals?tab=arrivals&from={From}&to={To}"),
+        new TabItem("departures", "Departures", $"/frontdesk/arrivals?tab=departures&from={From}&to={To}")
+    };
+
+    private IReadOnlyList<ReservationRow> FilteredRows => Store.Reservations
+        .Where(r => r.status != "Cancelled")
+        .Where(r =>
+        {
+            var target = IsDepartures ? r.check_out_date : r.check_in_date;
+            return target >= FromDate && target <= ToDate;
+        })
+        .OrderBy(r => IsDepartures ? r.check_out_date : r.check_in_date)
+        .ToList();
+}

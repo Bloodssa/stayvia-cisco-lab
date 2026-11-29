@@ -1,0 +1,8 @@
+﻿<nav class="chip-group" aria-label="@Label">
+    @ChildContent
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

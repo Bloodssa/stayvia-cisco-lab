@@ -1,0 +1,140 @@
+@page "/frontdesk/payments/new"
+@inject MockStore Store
+@inject NavigationManager Nav
+
+<PageTitle>Record payment · Stayvia</PageTitle>
+
+<PageHeader Title="Record payment" Subtitle="Apply a deposit, partial or final payment to a reservation.">
+    <Actions>
+        <a class="btn-outline" href="/frontdesk/payments">Back to payments</a>
+    </Actions>
+</PageHeader>
+
+<EditForm Model="Form" FormName="record-payment" OnValidSubmit="HandleSubmit">
+    <div class="split-layout">
+        <div class="panel">
+            <FormSection Title="Reservation" Description="Choose the booking to apply this payment to.">
+                <div class="field">
+                    <label for="pay-res">Reservation</label>
+                    <select id="pay-res" name="Form.ReservationId" class="input">
+                        @foreach (var r in Store.Reservations.Where(x => x.status != "Cancelled"))
+                        {
+                            var g = Store.GetUser(r.user_id);
+                            <option value="@r.reservation_id" selected="@(Form.ReservationId == r.reservation_id)">
+                                #@r.reservation_id · @(g?.full_name ?? "Guest") (Balance: @Format.Money(Store.GetBalance(r)))
+                            </option>
+                        }
+                    </select>
+                </div>
+            </FormSection>
+
+            <FormSection Title="Payment details" Description="Type, payment method, date and amount.">
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="pay-type">Payment type</label>
+                        <select id="pay-type" name="Form.PaymentName" class="input">
+                            @foreach (var t in PaymentTypes)
+                            {
+                                <option value="@t" selected="@(Form.PaymentName == t)">@t</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="pay-method">Payment method</label>
+                        <select id="pay-method" name="Form.PaymentMethod" class="input">
+                            @foreach (var m in Methods)
+                            {
+                                <option value="@m" selected="@(Form.PaymentMethod == m)">@m</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="pay-date">Payment date</label>
+                        <input id="pay-date" name="Form.PaymentDate" type="date" class="input" value="@Form.PaymentDate" />
+                    </div>
+                    <div class="field">
+                        <label for="pay-amount">Amount paid (₱)</label>
+                        <input id="pay-amount" name="Form.AmountPaid" type="number" step="0.01" min="1" class="input" value="@Form.AmountPaid" />
+                    </div>
+                </div>
+            </FormSection>
+        </div>
+
+        <aside class="panel summary-sticky">
+            <h2>Balance summary</h2>
+            <p class="subtext">Reservation #@(SelectedReservation?.reservation_id ?? 0)</p>
+
+            <div class="summary-rows">
+                <div class="summary-row muted">
+                    <span>Guest</span>
+                    <span>@(SelectedGuest?.full_name ?? "—")</span>
+                </div>
+                <div class="summary-row muted">
+                    <span>Reservation total</span>
+                    <span>@Format.Money(SelectedTotal)</span>
+                </div>
+                <div class="summary-row muted">
+                    <span>Already paid</span>
+                    <span>@Format.Money(SelectedPaid)</span>
+                </div>
+                <div class="summary-row total">
+                    <span>Remaining balance</span>
+                    <span>@Format.Money(SelectedBalance)</span>
+                </div>
+            </div>
+
+            <div class="stack-md" style="margin-top: 20px;">
+                <button type="submit" class="btn-lime" style="width: 100%;">Save payment</button>
+                <a href="/frontdesk/payments" class="btn-outline" style="width: 100%;">Cancel</a>
+            </div>
+        </aside>
+    </div>
+</EditForm>
+
+@code {
+    [SupplyParameterFromQuery(Name = "reservationId")] public long? ReservationIdQuery { get; set; }
+    [SupplyParameterFromForm] public RecordPaymentModel Form { get; set; } = new();
+
+    private static readonly string[] PaymentTypes = ["Deposit", "Partial", "Final"];
+    private static readonly string[] Methods = ["Cash", "Card", "GCash", "Bank transfer"];
+
+    protected override void OnInitialized()
+    {
+        if (Form.ReservationId == 0)
+        {
+            Form.ReservationId = ReservationIdQuery ?? Store.Reservations[0].reservation_id;
+        }
+        if (string.IsNullOrWhiteSpace(Form.PaymentName)) Form.PaymentName = "Partial";
+        if (string.IsNullOrWhiteSpace(Form.PaymentMethod)) Form.PaymentMethod = "GCash";
+        if (string.IsNullOrWhiteSpace(Form.PaymentDate)) Form.PaymentDate = Format.DateIso(Store.Today);
+        if (Form.AmountPaid <= 0)
+        {
+            Form.AmountPaid = SelectedBalance > 0 ? SelectedBalance : 1000m;
+        }
+    }
+
+    private void HandleSubmit()
+    {
+        var date = DateOnly.TryParse(Form.PaymentDate, out var d) ? d : Store.Today;
+        Store.RecordPayment(Form.ReservationId, Form.PaymentName, Form.PaymentMethod, date, Form.AmountPaid);
+        Nav.NavigateTo($"/frontdesk/reservations/{Form.ReservationId}?notice=payment-recorded");
+    }
+
+    private ReservationRow? SelectedReservation => Store.GetReservation(Form.ReservationId);
+    private UserRow? SelectedGuest => SelectedReservation is null ? null : Store.GetUser(SelectedReservation.user_id);
+    private decimal SelectedTotal => SelectedReservation?.total_amount ?? 0m;
+    private decimal SelectedPaid => SelectedReservation is null ? 0m : Store.GetPaidAmount(SelectedReservation.reservation_id);
+    private decimal SelectedBalance => SelectedReservation is null ? 0m : Store.GetBalance(SelectedReservation);
+
+    public sealed class RecordPaymentModel
+    {
+        public long ReservationId { get; set; }
+        public string PaymentName { get; set; } = "Partial";
+        public string PaymentMethod { get; set; } = "GCash";
+        public string PaymentDate { get; set; } = "";
+        public decimal AmountPaid { get; set; }
+    }
+}

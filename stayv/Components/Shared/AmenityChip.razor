@@ -1,0 +1,13 @@
+<span class="amenity-chip">
+    @if (!string.IsNullOrWhiteSpace(IconName))
+    {
+        <Icon Name="@IconName" Size="15" />
+    }
+    <span>@Text</span>
+</span>
+
+@code {
+    [Parameter] public string? IconName { get; set; }
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+}
+

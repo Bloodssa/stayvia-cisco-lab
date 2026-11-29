@@ -1,0 +1,105 @@
+@page "/admin/users"
+@inject MockStore Store
+
+<PageTitle>Users · Stayvia</PageTitle>
+
+<PageHeader Title="Users" Subtitle="Guests, front desk staff and administrators.">
+    <Actions>
+        <a class="btn-lime" href="/admin/users/new">
+            <Icon Name="plus" Size="16" />
+            <span>Add staff</span>
+        </a>
+    </Actions>
+</PageHeader>
+
+<Tabs Items="@RoleTabs" ActiveKey="@ActiveRole" AriaLabel="User roles" />
+
+<FilterBar Action="/admin/users" ResetHref="@($"/admin/users?role={ActiveRole}")">
+    <input type="hidden" name="role" value="@ActiveRole" />
+    <div class="field">
+        <label for="user-search">Search name, username or email</label>
+        <input id="user-search" name="q" type="search" class="input" value="@Query" placeholder="Mateo, cmendoza..." />
+    </div>
+</FilterBar>
+
+@if (FilteredUsers.Count == 0)
+{
+    <EmptyState IconName="users" Title="No users found" Text="Try a different search query or role tab." />
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Full name</th>
+                    <th scope="col">Username</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Contact</th>
+                    <th scope="col" class="actions-col">Edit</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in FilteredUsers)
+                {
+                    <tr>
+                        <td><strong>@u.full_name</strong></td>
+                        <td>@u.username</td>
+                        <td>@u.email</td>
+                        <td><StatusBadge Status="@RoleLabel(u.role)" /></td>
+                        <td>@u.contact_number</td>
+                        <td class="actions-col">
+                            <a class="btn-outline btn-sm" href="/admin/users/@u.user_id/edit">Edit</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "role")] public string? Role { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+
+    private string ActiveRole => string.IsNullOrWhiteSpace(Role) ? "All" : Role!;
+
+    private IReadOnlyList<TabItem> RoleTabs => new[]
+    {
+        new TabItem("All", "All", "/admin/users", Store.Users.Count),
+        new TabItem(UserRoles.Guest, "Guests", $"/admin/users?role={UserRoles.Guest}", Store.Users.Count(u => u.role == UserRoles.Guest)),
+        new TabItem(UserRoles.FrontDesk, "Front desk", $"/admin/users?role={UserRoles.FrontDesk}", Store.Users.Count(u => u.role == UserRoles.FrontDesk)),
+        new TabItem(UserRoles.Admin, "Admin", $"/admin/users?role={UserRoles.Admin}", Store.Users.Count(u => u.role == UserRoles.Admin))
+    };
+
+    private IReadOnlyList<UserRow> FilteredUsers
+    {
+        get
+        {
+            IEnumerable<UserRow> query = Store.Users;
+
+            if (!string.Equals(ActiveRole, "All", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(u => string.Equals(u.role, ActiveRole, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(Query))
+            {
+                var term = Query.Trim();
+                query = query.Where(u =>
+                    u.full_name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    u.username.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    u.email.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return query.OrderBy(u => u.full_name).ToList();
+        }
+    }
+
+    private static string RoleLabel(string role) => role switch
+    {
+        UserRoles.FrontDesk => "Front desk",
+        _ => role
+    };
+}

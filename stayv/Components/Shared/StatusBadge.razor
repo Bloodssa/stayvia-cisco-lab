@@ -1,0 +1,22 @@
+<span class="status-badge @ToneClass">@DisplayText</span>
+
+@code {
+    [Parameter, EditorRequired] public string Status { get; set; } = "";
+
+    private string DisplayText => Status?.Trim() switch
+    {
+        "CheckedIn" => "Checked-in",
+        "CheckedOut" => "Checked-out",
+        "Vacant" => "Available",
+        _ => string.IsNullOrWhiteSpace(Status) ? "Unknown" : Status.Trim()
+    };
+
+    private string ToneClass => Status?.Trim().ToLowerInvariant() switch
+    {
+        "available" or "vacant" or "confirmed" or "checked-in" or "checkedin" or "approved" or "active" or "paid" => "status-success",
+        "pending" or "maintenance" or "upcoming" or "partial" => "status-warning",
+        "cancelled" or "declined" or "expired" => "status-danger",
+        _ => "status-neutral"
+    };
+}
+

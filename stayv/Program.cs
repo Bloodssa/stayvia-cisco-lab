@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using stayv.Components;
 using stayv.Extensions;
 using stayv.Security;
+using stayv.UiMock;
 using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,6 +17,7 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
 // Core connection factory, hasher, repositories, services and ICurrentUser
 builder.Services.AddStayviaServices(builder.Configuration);
+builder.Services.AddSingleton<MockStore>();
 
 var googleClientId = builder.Configuration["Authentication:Google:ClientId"];
 var googleClientSecret = builder.Configuration["Authentication:Google:ClientSecret"];

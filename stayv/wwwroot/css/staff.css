@@ -31,6 +31,24 @@
     padding: 0 6px;
 }
 
+.staff-mobilebar .auth-brand,
+.sidebar-head .auth-brand {
+    justify-content: flex-start;
+    margin-bottom: 0;
+    gap: 10px;
+}
+
+.staff-mobilebar .auth-brand svg,
+.sidebar-head .auth-brand svg {
+    height: 34px;
+    width: auto;
+}
+
+.staff-mobilebar .auth-brand span,
+.sidebar-head .auth-brand span {
+    font-size: 20px;
+}
+
 .sidebar-close {
     display: none;
 }

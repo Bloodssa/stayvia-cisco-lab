@@ -1,0 +1,141 @@
+@page "/admin/rooms/new"
+@page "/admin/rooms/{Id:int}/edit"
+@inject MockStore Store
+@inject NavigationManager Nav
+
+<PageTitle>@(IsEdit ? $"Edit Room {Form.RoomNumber}" : "Add room") · Stayvia</PageTitle>
+
+<PageHeader Title="@(IsEdit ? $"Edit Room {Form.RoomNumber}" : "Add room")" Subtitle="Configure room details, floor placement and gallery images.">
+    <Actions>
+        <a class="btn-outline" href="/admin/rooms">Back to rooms</a>
+    </Actions>
+</PageHeader>
+
+<EditForm Model="Form" FormName="room-form" OnValidSubmit="HandleSubmit" class="panel">
+    <FormSection Title="Details" Description="Room number, category, floor and availability status.">
+        <div class="form-grid">
+            <div class="field">
+                <label for="rm-type">Room type</label>
+                <select id="rm-type" name="Form.RoomTypeId" class="input">
+                    @foreach (var rt in Store.RoomTypes)
+                    {
+                        <option value="@rt.room_type_id" selected="@(Form.RoomTypeId == rt.room_type_id)">@rt.name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="rm-number">Room number</label>
+                <input id="rm-number" name="Form.RoomNumber" type="text" class="input" value="@Form.RoomNumber" placeholder="204" />
+            </div>
+        </div>
+
+        <div class="form-grid">
+            <div class="field">
+                <label for="rm-floor">Floor number</label>
+                <input id="rm-floor" name="Form.FloorNumber" type="number" min="1" max="20" class="input" value="@Form.FloorNumber" />
+            </div>
+            <div class="field">
+                <label for="rm-status">Status</label>
+                <select id="rm-status" name="Form.Status" class="input">
+                    @foreach (var st in Statuses)
+                    {
+                        <option value="@st" selected="@(Form.Status == st)">@st</option>
+                    }
+                </select>
+            </div>
+        </div>
+    </FormSection>
+
+    <FormSection Title="Images" Description="Upload room photos and mark one as the primary thumbnail.">
+        <div class="field">
+            <label for="rm-upload">Upload room images</label>
+            <InputFile id="rm-upload" multiple accept="image/*" class="input" style="padding-top: 10px;" />
+        </div>
+
+        <div class="thumb-grid">
+            @foreach (var img in Images)
+            {
+                <div class="thumb-card">
+                    <div class="thumb-preview">
+                        @if (img.is_primary)
+                        {
+                            <StatusBadge Status="Active" />
+                        }
+                        <Icon Name="image" Size="24" />
+                    </div>
+                    <div class="thumb-actions">
+                        @if (!img.is_primary)
+                        {
+                            <a href="@CurrentUrlWithNotice("Primary image updated")" class="btn-outline btn-sm">Set primary</a>
+                        }
+                        else
+                        {
+                            <span class="btn-outline btn-sm" aria-disabled="true">Primary</span>
+                        }
+                        <a href="@CurrentUrlWithNotice("Image removed")" class="btn-outline btn-sm btn-danger-outline" aria-label="Remove image">
+                            <Icon Name="trash" Size="14" />
+                        </a>
+                    </div>
+                </div>
+            }
+        </div>
+    </FormSection>
+
+    <div class="form-footer">
+        <a class="btn-outline" href="/admin/rooms">Cancel</a>
+        <button type="submit" class="btn-lime">@(IsEdit ? "Save changes" : "Create room")</button>
+    </div>
+</EditForm>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    [SupplyParameterFromForm] public RoomFormModel Form { get; set; } = new();
+
+    private bool IsEdit => Id.HasValue;
+    private static readonly string[] Statuses = ["Available", "Occupied", "Maintenance"];
+
+    protected override void OnInitialized()
+    {
+        if (IsEdit && string.IsNullOrWhiteSpace(Form.RoomNumber))
+        {
+            var existing = Store.GetRoom(Id!.Value);
+            if (existing is not null)
+            {
+                Form.RoomTypeId = existing.room_type_id;
+                Form.RoomNumber = existing.room_number;
+                Form.FloorNumber = existing.floor_number;
+                Form.Status = existing.status;
+            }
+        }
+        if (Form.RoomTypeId == 0) Form.RoomTypeId = 1;
+        if (Form.FloorNumber <= 0) Form.FloorNumber = 1;
+        if (string.IsNullOrWhiteSpace(Form.Status)) Form.Status = "Available";
+    }
+
+    private void HandleSubmit()
+    {
+        Store.SaveRoom(Id, Form.RoomTypeId, Form.RoomNumber, Form.FloorNumber, Form.Status);
+        Nav.NavigateTo("/admin/rooms");
+    }
+
+    private IReadOnlyList<RoomImageRow> Images
+    {
+        get
+        {
+            if (!IsEdit) return [];
+            var imgs = Store.RoomImages.Where(i => i.room_id == Id!.Value).ToList();
+            return imgs.Count > 0 ? imgs : [new(99, Id!.Value, "placeholder.jpg", true)];
+        }
+    }
+
+    private string CurrentUrlWithNotice(string msg)
+        => IsEdit ? $"/admin/rooms/{Id}/edit?notice={Uri.EscapeDataString(msg)}" : "/admin/rooms/new";
+
+    public sealed class RoomFormModel
+    {
+        public long RoomTypeId { get; set; }
+        public string RoomNumber { get; set; } = "";
+        public int FloorNumber { get; set; } = 1;
+        public string Status { get; set; } = "Available";
+    }
+}

@@ -1,9 +1,13 @@
 ﻿@inherits LayoutComponentBase
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Routing
+@using db1.Entities.Enums
 
-<header class="topbar">
-    <nav class="topbar-inner" aria-label="Primary">
-        <a href="/" class="topbar-brand" aria-label="Stayvia home">
+<input type="checkbox" id="public-nav" class="nav-toggle" aria-hidden="true" tabindex="-1" />
+
+<header class="public-topbar">
+    <nav class="container public-topbar-inner" aria-label="Primary">
+        <a href="/" class="auth-brand" aria-label="Stayvia home">
             <svg viewBox="40 33 100 134" role="img" aria-hidden="true">
                 <path d="M45 163 V83 A45 45 0 0 1 135 83 V163 Z" fill="#171717" />
                 <path d="M70 159 C70 138 110 142 110 114" fill="none" stroke="#C8E61A" stroke-width="8" stroke-linecap="round" />
@@ -12,36 +16,50 @@
             <span>Stayvia</span>
         </a>
 
-        <ul class="topbar-links">
-            <li><a href="/">Home</a></li>
-            <li><a href="/hotels">Hotels</a></li>
-            <li><a href="/bookings">My bookings</a></li>
-        </ul>
+        <label for="public-nav" class="icon-btn public-topbar-toggle" aria-label="Toggle menu">
+            <Icon Name="menu" Class="toggle-open" />
+            <Icon Name="x" Class="toggle-close" />
+        </label>
 
-        <div class="topbar-actions">
-            <AuthorizeView>
-                <Authorized>
-                    <form method="post" action="/auth/logout">
-                        <button type="submit" class="btn-outline">Log out</button>
-                    </form>
-                </Authorized>
-                <NotAuthorized>
-                    <a href="/login" class="btn-outline">Log in</a>
-                    <a href="/register" class="btn-lime">Register</a>
-                </NotAuthorized>
-            </AuthorizeView>
+        <div class="public-topbar-menu">
+            <div class="public-topbar-links">
+                <NavLink class="public-nav-link" href="/" Match="NavLinkMatch.All">Home</NavLink>
+                <NavLink class="public-nav-link" href="/rooms">Rooms</NavLink>
+                <a class="public-nav-link" href="/#offers">Seasonal Offers</a>
+                <a class="public-nav-link" href="/#amenities">Amenities</a>
+                <a class="public-nav-link" href="/#about">About Us</a>
+                <a class="public-nav-link" href="/#contact">Contact Us</a>
+            </div>
+
+            <div class="public-topbar-actions">
+                <AuthorizeView Roles="@($"{UserRoles.Admin},{UserRoles.FrontDesk}")" Context="staff">
+                    <a class="btn-lime" href="@(staff.User.IsInRole(UserRoles.Admin) ? "/admin" : "/frontdesk")">Dashboard</a>
+                </AuthorizeView>
+                <AuthorizeView>
+                    <Authorized>
+                        <LogoutButton />
+                    </Authorized>
+                    <NotAuthorized>
+                        <a href="/login" class="btn-outline">Log in</a>
+                        <a href="/register" class="btn-lime">Register</a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
         </div>
     </nav>
 </header>
 
-<main>@Body</main>
+<main class="public-main">
+    <div class="container">
+        @Body
+    </div>
+</main>
+
+<SiteFooter />
+<MobileBottomNav />
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
     <a href="." class="reload">Reload</a>
     <span class="dismiss" role="button" aria-label="Dismiss">&#128473;</span>
 </div>
-
-<AuthorizeView Roles="@($"{UserRoles.Admin},{UserRoles.FrontDesk}")" Context="staff">
-    <a class="btn-lime" href="@(staff.User.IsInRole(UserRoles.Admin) ? "/admin" : "/frontdesk")">Dashboard</a>
-</AuthorizeView>

@@ -1,0 +1,16 @@
+﻿<a class="chip @(Active ? "is-active" : null)"
+   href="@Href"
+   aria-current="@(Active ? "true" : null)">
+    @if (!string.IsNullOrWhiteSpace(IconName))
+    {
+        <Icon Name="@IconName" Size="18" />
+    }
+    <span>@Text</span>
+</a>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter, EditorRequired] public string Href { get; set; } = "";
+    [Parameter] public string? IconName { get; set; }
+    [Parameter] public bool Active { get; set; }
+}

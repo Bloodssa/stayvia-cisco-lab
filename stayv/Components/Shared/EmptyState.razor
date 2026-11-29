@@ -1,0 +1,22 @@
+<div class="empty-box">
+    <div class="empty-icon">
+        <Icon Name="@IconName" Size="20" />
+    </div>
+    <h3>@Title</h3>
+    @if (!string.IsNullOrWhiteSpace(Text))
+    {
+        <p>@Text</p>
+    }
+    @if (Action is not null)
+    {
+        <div>@Action</div>
+    }
+</div>
+
+@code {
+    [Parameter] public string IconName { get; set; } = "search";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public RenderFragment? Action { get; set; }
+}
+

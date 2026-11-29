@@ -1,0 +1,99 @@
+@page "/admin/reports/billing"
+@inject MockStore Store
+
+<PageTitle>Billing statement report · Stayvia</PageTitle>
+
+<PageHeader Title="Reservation / billing statement" Subtitle="@(Selected is null ? "Select a reservation" : $"Statement for #{Selected.reservation_id}")">
+    <Actions>
+        <a class="btn-outline" href="/admin/reports">All reports</a>
+        <a class="btn-outline" href="/admin/reports/billing?reservationId=@SelectedId&export=pdf">
+            <Icon Name="download" Size="16" />
+            <span>Export PDF</span>
+        </a>
+        <button type="button" class="btn-lime" onclick="window.print()">
+            <Icon Name="printer" Size="16" />
+            <span>Print</span>
+        </button>
+    </Actions>
+</PageHeader>
+
+@if (Export == "pdf")
+{
+    <div class="alert alert-success no-print" role="status">PDF export queued for Reservation #@SelectedId (UI mock only).</div>
+}
+
+<FilterBar Action="/admin/reports/billing" ResetHref="/admin/reports/billing">
+    <div class="field">
+        <label for="bill-res">Reservation</label>
+        <select id="bill-res" name="reservationId" class="input">
+            @foreach (var r in Store.Reservations)
+            {
+                var g = Store.GetUser(r.user_id);
+                <option value="@r.reservation_id" selected="@(SelectedId == r.reservation_id)">
+                    #@r.reservation_id · @(g?.full_name ?? "Guest") (@r.status)
+                </option>
+            }
+        </select>
+    </div>
+</FilterBar>
+
+@if (Selected is not null)
+{
+    var guest = Store.GetUser(Selected.user_id);
+    var room = Store.GetRoom(Selected.room_id);
+    var paid = Store.GetPaidAmount(Selected.reservation_id);
+    var balance = Store.GetBalance(Selected);
+
+    <div class="stat-grid">
+        <StatCard Label="Total charges" Value="@Format.Money(Selected.total_amount)" Hint="@($"Room {room?.room_number} · {Store.GetNights(Selected)} night(s)")" />
+        <StatCard Label="Total paid" Value="@Format.Money(paid)" Hint="@($"{Payments.Count} payment(s)")" />
+        <StatCard Label="Balance due" Value="@Format.Money(balance)" Hint="@(guest?.full_name ?? "Guest")" />
+    </div>
+
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Payment type</th>
+                    <th scope="col">Method</th>
+                    <th scope="col" class="num">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Payments.Count == 0)
+                {
+                    <tr>
+                        <td colspan="4" class="empty-state">No payments recorded for this reservation.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var p in Payments)
+                    {
+                        <tr>
+                            <td>@Format.Date(p.payment_date)</td>
+                            <td>@p.payment_name</td>
+                            <td>@p.payment_method</td>
+                            <td class="num">@Format.Money(p.amount_paid)</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "reservationId")] public long? ReservationId { get; set; }
+    [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
+
+    private long SelectedId => ReservationId ?? Store.Reservations[0].reservation_id;
+    private ReservationRow? Selected => Store.GetReservation(SelectedId);
+
+    private IReadOnlyList<PaymentRow> Payments => Store.Payments
+        .Where(p => p.reservation_id == SelectedId)
+        .OrderBy(p => p.payment_date)
+        .ToList();
+}
+
