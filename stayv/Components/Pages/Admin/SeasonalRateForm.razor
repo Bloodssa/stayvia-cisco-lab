@@ -1,104 +1,15 @@
 @page "/admin/seasonal-rates/new"
-@page "/admin/seasonal-rates/{Id:int}/edit"
-@inject MockStore Store
+@page "/admin/seasonal-rates/{Id:long}/edit"
 @inject NavigationManager Nav
 
-<PageTitle>@(IsEdit ? $"Edit {Form.Name}" : "Add seasonal rate") · Stayvia</PageTitle>
-
-<PageHeader Title="@(IsEdit ? $"Edit {Form.Name}" : "Add seasonal rate")" Subtitle="Configure seasonal date range and rate multiplier.">
-    <Actions>
-        <a class="btn-outline" href="/admin/seasonal-rates">Back to seasonal rates</a>
-    </Actions>
-</PageHeader>
-
-<EditForm Model="Form" FormName="seasonal-rate-form" OnValidSubmit="HandleSubmit" class="panel">
-    <FormSection Title="Season details" Description="Name, target room type and multiplier.">
-        <div class="form-grid">
-            <div class="field">
-                <label for="sr-name">Season name</label>
-                <input id="sr-name" name="Form.Name" type="text" class="input" value="@Form.Name" placeholder="Holiday Peak Season" />
-            </div>
-            <div class="field">
-                <label for="sr-rt">Room type</label>
-                <select id="sr-rt" name="Form.RoomTypeId" class="input">
-                    @foreach (var rt in Store.RoomTypes)
-                    {
-                        <option value="@rt.room_type_id" selected="@(Form.RoomTypeId == rt.room_type_id)">@rt.name</option>
-                    }
-                </select>
-            </div>
-        </div>
-
-        <div class="form-grid">
-            <div class="field">
-                <label for="sr-start">Start date</label>
-                <input id="sr-start" name="Form.StartDate" type="date" class="input" value="@Form.StartDate" />
-            </div>
-            <div class="field">
-                <label for="sr-end">End date</label>
-                <input id="sr-end" name="Form.EndDate" type="date" class="input" value="@Form.EndDate" />
-            </div>
-        </div>
-
-        <div class="field">
-            <label for="sr-mult">Rate multiplier</label>
-            <input id="sr-mult" name="Form.RateMultiplier" type="number" step="0.05" min="0.5" max="5" class="input" value="@Form.RateMultiplier" />
-        </div>
-
-        <div class="alert alert-success">
-            Example: <strong>@TargetRoomType.name</strong> weekday @Format.Money(TargetRoomType.base_week_day_rate) → <strong>@Format.Money(ExampleRate)</strong> during this season (×@Form.RateMultiplier.ToString("0.00")).
-        </div>
-    </FormSection>
-
-    <div class="form-footer">
-        <a class="btn-outline" href="/admin/seasonal-rates">Cancel</a>
-        <button type="submit" class="btn-lime">@(IsEdit ? "Save changes" : "Create seasonal rate")</button>
-    </div>
-</EditForm>
-
 @code {
-    [Parameter] public int? Id { get; set; }
-    [SupplyParameterFromForm] public SeasonalRateFormModel Form { get; set; } = new();
-
-    private bool IsEdit => Id.HasValue;
+    [Parameter] public long? Id { get; set; }
 
     protected override void OnInitialized()
     {
-        if (IsEdit && string.IsNullOrWhiteSpace(Form.Name))
-        {
-            var existing = Store.SeasonalRates.FirstOrDefault(s => s.seasonal_rate_id == Id!.Value);
-            if (existing is not null)
-            {
-                Form.RoomTypeId = existing.room_type_id;
-                Form.Name = existing.name;
-                Form.StartDate = Format.DateIso(existing.start_date);
-                Form.EndDate = Format.DateIso(existing.end_date);
-                Form.RateMultiplier = existing.rate_multiplier;
-            }
-        }
-        if (Form.RoomTypeId == 0) Form.RoomTypeId = 3;
-        if (string.IsNullOrWhiteSpace(Form.StartDate)) Form.StartDate = Format.DateIso(Store.Today);
-        if (string.IsNullOrWhiteSpace(Form.EndDate)) Form.EndDate = Format.DateIso(Store.Today.AddDays(30));
-        if (Form.RateMultiplier <= 0) Form.RateMultiplier = 1.25m;
-    }
-
-    private void HandleSubmit()
-    {
-        var start = DateOnly.TryParse(Form.StartDate, out var s) ? s : Store.Today;
-        var end = DateOnly.TryParse(Form.EndDate, out var e) ? e : Store.Today.AddDays(30);
-        Store.SaveSeasonalRate(Id, Form.RoomTypeId, Form.Name, start, end, Form.RateMultiplier);
-        Nav.NavigateTo("/admin/seasonal-rates");
-    }
-
-    private RoomTypeRow TargetRoomType => Store.GetRoomType(Form.RoomTypeId) ?? Store.RoomTypes[0];
-    private decimal ExampleRate => Math.Round(TargetRoomType.base_week_day_rate * Form.RateMultiplier, 2);
-
-    public sealed class SeasonalRateFormModel
-    {
-        public long RoomTypeId { get; set; }
-        public string Name { get; set; } = "";
-        public string StartDate { get; set; } = "";
-        public string EndDate { get; set; } = "";
-        public decimal RateMultiplier { get; set; } = 1.25m;
+        var target = Id.HasValue
+            ? $"/admin/seasonal-rates?modal=edit&id={Id.Value}"
+            : "/admin/seasonal-rates?modal=create";
+        Nav.NavigateTo(target, replace: true);
     }
 }

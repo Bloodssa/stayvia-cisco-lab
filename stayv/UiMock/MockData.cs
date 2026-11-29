@@ -3,34 +3,6 @@ using db1.Entities.Enums;
 
 namespace stayv.UiMock;
 
-public record RoomTypeRow(
-    long room_type_id,
-    string name,
-    decimal base_week_day_rate,
-    decimal base_week_end_rate,
-    int max_occupancy);
-
-public record SeasonalRateRow(
-    long seasonal_rate_id,
-    long room_type_id,
-    string name,
-    DateOnly start_date,
-    DateOnly end_date,
-    decimal rate_multiplier);
-
-public record RoomRow(
-    long room_id,
-    long room_type_id,
-    string room_number,
-    int floor_number,
-    string status);
-
-public record RoomImageRow(
-    long room_image_id,
-    long room_id,
-    string image_path,
-    bool is_primary);
-
 public record UserRow(
     long user_id,
     string full_name,
@@ -39,11 +11,6 @@ public record UserRow(
     string role,
     string contact_number,
     string address);
-
-public record ServiceRow(
-    long service_id,
-    string name,
-    decimal price);
 
 public record ReservationRow(
     long reservation_id,
@@ -81,45 +48,6 @@ public static class MockData
 {
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
 
-    public static readonly IReadOnlyList<RoomTypeRow> RoomTypes =
-    [
-        new(1, "Standard Single", 1800m, 2200m, 1),
-        new(2, "Double Classic", 2600m, 3100m, 2),
-        new(3, "Deluxe Queen", 3500m, 4200m, 3),
-        new(4, "Executive Suite", 5800m, 6900m, 4)
-    ];
-
-    public static readonly IReadOnlyList<SeasonalRateRow> SeasonalRates =
-    [
-        new(1, 3, "Holiday Peak Season", Today.AddDays(-5), Today.AddDays(35), 1.25m),
-        new(2, 4, "Summer Getaway", Today.AddDays(45), Today.AddDays(90), 1.20m)
-    ];
-
-    public static readonly IReadOnlyList<RoomRow> Rooms =
-    [
-        new(1, 1, "101", 1, "Available"),
-        new(2, 1, "102", 1, "Occupied"),
-        new(3, 2, "103", 1, "Available"),
-        new(4, 2, "104", 1, "Maintenance"),
-        new(5, 2, "201", 2, "Occupied"),
-        new(6, 2, "202", 2, "Available"),
-        new(7, 3, "203", 2, "Occupied"),
-        new(8, 3, "204", 2, "Available"),
-        new(9, 3, "301", 3, "Occupied"),
-        new(10, 3, "302", 3, "Available"),
-        new(11, 4, "303", 3, "Occupied"),
-        new(12, 4, "304", 3, "Maintenance")
-    ];
-
-    public static readonly IReadOnlyList<RoomImageRow> RoomImages =
-    [
-        new(1, 1, "room-101-main.jpg", true),
-        new(2, 1, "room-101-bath.jpg", false),
-        new(3, 8, "room-204-main.jpg", true),
-        new(4, 8, "room-204-view.jpg", false),
-        new(5, 11, "room-303-suite.jpg", true)
-    ];
-
     public static readonly IReadOnlyList<UserRow> Users =
     [
         new(1, "Mateo Reyes", "mreyes", "mateo.reyes@stayvia.ph", UserRoles.Admin, "0917-555-0101", "Makati City, Metro Manila"),
@@ -132,14 +60,6 @@ public static class MockData
         new(8, "Isabel Navarro", "inavarro", "isabel.navarro@outlook.com", UserRoles.Guest, "0927-332-7741", "41 Rizal Blvd, Dumaguete City"),
         new(9, "Gabriel Torres", "gtorres", "gabriel.torres@gmail.com", UserRoles.Guest, "0915-990-1284", "19 Bonifacio St, Davao City"),
         new(10, "Sofia Mercado", "smercado", "sofia.mercado@gmail.com", UserRoles.Guest, "0916-745-3302", "7 Burgos St, Iloilo City")
-    ];
-
-    public static readonly IReadOnlyList<ServiceRow> Services =
-    [
-        new(1, "Breakfast Buffet", 450m),
-        new(2, "Laundry Express", 350m),
-        new(3, "Airport Transfer", 1200m),
-        new(4, "Signature Spa Massage", 1600m)
     ];
 
     public static readonly IReadOnlyList<ReservationRow> Reservations =
@@ -186,9 +106,6 @@ public static class MockData
     ];
 
     public static UserRow? GetUser(long userId) => Users.FirstOrDefault(u => u.user_id == userId);
-    public static RoomRow? GetRoom(long roomId) => Rooms.FirstOrDefault(r => r.room_id == roomId);
-    public static RoomTypeRow? GetRoomType(long roomTypeId) => RoomTypes.FirstOrDefault(rt => rt.room_type_id == roomTypeId);
-    public static ServiceRow? GetService(long serviceId) => Services.FirstOrDefault(s => s.service_id == serviceId);
     public static ReservationRow? GetReservation(long reservationId) => Reservations.FirstOrDefault(r => r.reservation_id == reservationId);
 
     public static int GetNights(ReservationRow r)
@@ -204,12 +121,5 @@ public static class MockData
         => ReservationServices
             .Where(rs => rs.reservation_id == reservationId && rs.status != "Declined")
             .Sum(rs => rs.subtotal);
-
-    public static string GetSeasonalStatus(SeasonalRateRow s)
-    {
-        if (s.end_date < Today) return "Expired";
-        if (s.start_date > Today) return "Upcoming";
-        return "Active";
-    }
 }
 

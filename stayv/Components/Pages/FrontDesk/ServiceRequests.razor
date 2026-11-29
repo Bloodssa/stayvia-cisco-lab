@@ -1,5 +1,9 @@
 @page "/frontdesk/service-requests"
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
 @inject MockStore Store
+@inject IRoomService RoomSvc
+@inject IHotelServiceService ServiceSvc
 @inject NavigationManager Nav
 
 <PageTitle>Service requests · Stayvia</PageTitle>
@@ -40,16 +44,16 @@ else
                 {
                     var res = Store.GetReservation(item.reservation_id);
                     var guest = res is null ? null : Store.GetUser(res.user_id);
-                    var room = res is null ? null : Store.GetRoom(res.room_id);
-                    var svc = Store.GetService(item.service_id);
+                    var room = res is null ? null : _rooms.FirstOrDefault(rm => rm.RoomId == res.room_id);
+                    var svc = _services.FirstOrDefault(s => s.ServiceId == item.service_id);
                     <tr>
                         <td>
                             <a href="/frontdesk/reservations/@item.reservation_id"><strong>#@item.reservation_id</strong></a>
                         </td>
                         <td>@(guest?.full_name ?? "Guest")</td>
-                        <td>Room @(room?.room_number ?? "—")</td>
+                        <td>Room @(room?.RoomNumber ?? "—")</td>
                         <td>
-                            <strong>@(svc?.name ?? "Service")</strong>
+                            <strong>@(svc?.Name ?? "Service")</strong>
                             @if (!string.IsNullOrWhiteSpace(item.notes))
                             {
                                 <span class="table-sub">@item.notes</span>
@@ -84,8 +88,24 @@ else
     [SupplyParameterFromQuery(Name = "decline")] public long? DeclineId { get; set; }
     [SupplyParameterFromQuery(Name = "notice")] public string? Notice { get; set; }
 
-    protected override void OnInitialized()
+    private IReadOnlyList<RoomListItem> _rooms = [];
+    private IReadOnlyList<ServiceListItem> _services = [];
+
+    protected override async Task OnInitializedAsync()
     {
+        var roomsTask = RoomSvc.GetAllAsync();
+        var servicesTask = ServiceSvc.GetAllAsync();
+        await Task.WhenAll(roomsTask, servicesTask);
+
+        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
+        {
+            _rooms = roomsTask.Result.Value;
+        }
+        if (servicesTask.Result.Success && servicesTask.Result.Value is not null)
+        {
+            _services = servicesTask.Result.Value;
+        }
+
         if (ApproveId.HasValue && Store.UpdateServiceRequestStatus(ApproveId.Value, "Approved"))
         {
             Nav.NavigateTo($"/frontdesk/service-requests?tab=Pending&notice={Uri.EscapeDataString($"Approved request #{ApproveId.Value}")}");

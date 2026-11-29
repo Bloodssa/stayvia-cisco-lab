@@ -1,5 +1,11 @@
 ﻿@page "/admin"
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Services.Interfaces
 @inject MockStore Store
+@inject IRoomTypeService RoomTypeSvc
+@inject IRoomService RoomSvc
 
 <PageTitle>Overview · Stayvia</PageTitle>
 
@@ -11,7 +17,7 @@
 </PageHeader>
 
 <div class="stat-grid">
-    <StatCard Label="Occupancy today" Value="@($"{OccupancyPercent:0}%")" Hint="@($"{OccupiedRooms} / {Store.Rooms.Count} rooms occupied")" />
+    <StatCard Label="Occupancy today" Value="@($"{OccupancyPercent:0}%")" Hint="@($"{OccupiedRooms} / {_rooms.Count} rooms occupied")" />
     <StatCard Label="Reservations this month" Value="@MonthReservations.Count.ToString()" Hint="Active &amp; completed" />
     <StatCard Label="Revenue this month" Value="@Format.Money(MonthRevenue)" Hint="Collected payments" />
     <StatCard Label="Outstanding balances" Value="@Format.Money(OutstandingBalances)" Hint="Across open stays" />
@@ -44,15 +50,15 @@
         </div>
         <div class="summary-rows">
             <div class="summary-row">
-                <span><StatusBadge Status="Available" /></span>
+                <span><StatusBadge Status="@RoomStatuses.Vacant" /></span>
                 <strong>@AvailableRooms rooms</strong>
             </div>
             <div class="summary-row">
-                <span><StatusBadge Status="Occupied" /></span>
+                <span><StatusBadge Status="@RoomStatuses.Occupied" /></span>
                 <strong>@OccupiedRooms rooms</strong>
             </div>
             <div class="summary-row">
-                <span><StatusBadge Status="Maintenance" /></span>
+                <span><StatusBadge Status="@RoomStatuses.Maintenance" /></span>
                 <strong>@MaintenanceRooms rooms</strong>
             </div>
         </div>
@@ -80,11 +86,11 @@
                 @foreach (var r in Store.Reservations.OrderByDescending(x => x.date_booked).ThenByDescending(x => x.reservation_id).Take(5))
                 {
                     var guest = Store.GetUser(r.user_id);
-                    var room = Store.GetRoom(r.room_id);
+                    var room = GetRoom(r.room_id);
                     <tr>
                         <td><a href="/frontdesk/reservations/@r.reservation_id"><strong>#@r.reservation_id</strong></a></td>
                         <td>@(guest?.full_name ?? "Guest")</td>
-                        <td>Room @(room?.room_number ?? "—")</td>
+                        <td>Room @(room?.RoomNumber ?? "—")</td>
                         <td>@Format.Date(r.check_in_date)</td>
                         <td><StatusBadge Status="@r.status" /></td>
                         <td class="num">@Format.Money(r.total_amount)</td>
@@ -96,10 +102,31 @@
 </section>
 
 @code {
-    private int AvailableRooms => Store.Rooms.Count(r => r.status == "Available");
-    private int OccupiedRooms => Store.Rooms.Count(r => r.status == "Occupied");
-    private int MaintenanceRooms => Store.Rooms.Count(r => r.status == "Maintenance");
-    private double OccupancyPercent => Store.Rooms.Count == 0 ? 0 : (OccupiedRooms * 100.0) / Store.Rooms.Count;
+    private IReadOnlyList<RoomType> _roomTypes = [];
+    private IReadOnlyList<RoomListItem> _rooms = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var typesTask = RoomTypeSvc.GetAllAsync();
+        var roomsTask = RoomSvc.GetAllAsync();
+        await Task.WhenAll(typesTask, roomsTask);
+
+        if (typesTask.Result.Success && typesTask.Result.Value is not null)
+        {
+            _roomTypes = typesTask.Result.Value;
+        }
+        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
+        {
+            _rooms = roomsTask.Result.Value;
+        }
+    }
+
+    private RoomListItem? GetRoom(long id) => _rooms.FirstOrDefault(r => r.RoomId == id);
+
+    private int AvailableRooms => _rooms.Count(r => r.Status == RoomStatuses.Vacant);
+    private int OccupiedRooms => _rooms.Count(r => r.Status == RoomStatuses.Occupied);
+    private int MaintenanceRooms => _rooms.Count(r => r.Status == RoomStatuses.Maintenance);
+    private double OccupancyPercent => _rooms.Count == 0 ? 0 : (OccupiedRooms * 100.0) / _rooms.Count;
 
     private IReadOnlyList<ReservationRow> MonthReservations => Store.Reservations
         .Where(r => r.status != "Cancelled")
@@ -108,13 +135,13 @@
     private decimal MonthRevenue => Store.Payments.Sum(p => p.amount_paid);
     private decimal OutstandingBalances => MonthReservations.Sum(r => Store.GetBalance(r));
 
-    private IReadOnlyList<(string Name, decimal Revenue)> RevenueByRoomType => Store.RoomTypes
+    private IReadOnlyList<(string Name, decimal Revenue)> RevenueByRoomType => _roomTypes
         .Select(rt =>
         {
             var rev = Store.Reservations
-                .Where(r => r.status != "Cancelled" && Store.GetRoom(r.room_id)?.room_type_id == rt.room_type_id)
+                .Where(r => r.status != "Cancelled" && GetRoom(r.room_id)?.RoomTypeId == rt.RoomTypeId)
                 .Sum(r => r.total_amount);
-            return (rt.name, rev);
+            return (rt.Name, rev);
         })
         .OrderByDescending(x => x.rev)
         .ToList();

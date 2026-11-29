@@ -1,5 +1,11 @@
 @page "/admin/reports/occupancy"
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Services.Interfaces
 @inject MockStore Store
+@inject IRoomTypeService RoomTypeSvc
+@inject IRoomService RoomSvc
 
 <PageTitle>Daily occupancy report · Stayvia</PageTitle>
 
@@ -30,7 +36,7 @@
 </FilterBar>
 
 <div class="stat-grid">
-    <StatCard Label="Total rooms" Value="@Store.Rooms.Count.ToString()" />
+    <StatCard Label="Total rooms" Value="@_rooms.Count.ToString()" />
     <StatCard Label="Occupied" Value="@OccupiedCount.ToString()" />
     <StatCard Label="Available" Value="@AvailableCount.ToString()" />
     <StatCard Label="Occupancy rate" Value="@($"{OccupancyRate:0}%")" />
@@ -48,21 +54,21 @@
             </tr>
         </thead>
         <tbody>
-            @foreach (var rm in Store.Rooms.OrderBy(r => r.room_number))
+            @foreach (var rm in _rooms.OrderBy(r => r.RoomNumber))
             {
-                var rt = Store.GetRoomType(rm.room_type_id);
+                var rt = _roomTypes.FirstOrDefault(x => x.RoomTypeId == rm.RoomTypeId);
                 var activeRes = Store.Reservations.FirstOrDefault(r =>
-                    r.room_id == rm.room_id &&
+                    r.room_id == rm.RoomId &&
                     r.status != "Cancelled" &&
                     r.check_in_date <= TargetDate &&
                     r.check_out_date > TargetDate);
                 var guest = activeRes is null ? null : Store.GetUser(activeRes.user_id);
                 <tr>
-                    <td><strong>Room @rm.room_number</strong></td>
-                    <td>@(rt?.name ?? "—")</td>
-                    <td class="num">@rm.floor_number</td>
+                    <td><strong>Room @rm.RoomNumber</strong></td>
+                    <td>@(rt?.Name ?? "—")</td>
+                    <td class="num">@rm.FloorNumber</td>
                     <td>@(guest?.full_name ?? "—")</td>
-                    <td><StatusBadge Status="@(activeRes is not null ? "Occupied" : rm.status)" /></td>
+                    <td><StatusBadge Status="@(activeRes is not null ? RoomStatuses.Occupied : rm.Status)" /></td>
                 </tr>
             }
         </tbody>
@@ -73,9 +79,28 @@
     [SupplyParameterFromQuery(Name = "date")] public string? Date { get; set; }
     [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
 
+    private IReadOnlyList<RoomType> _roomTypes = [];
+    private IReadOnlyList<RoomListItem> _rooms = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var typesTask = RoomTypeSvc.GetAllAsync();
+        var roomsTask = RoomSvc.GetAllAsync();
+        await Task.WhenAll(typesTask, roomsTask);
+
+        if (typesTask.Result.Success && typesTask.Result.Value is not null)
+        {
+            _roomTypes = typesTask.Result.Value;
+        }
+        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
+        {
+            _rooms = roomsTask.Result.Value;
+        }
+    }
+
     private DateOnly TargetDate => DateOnly.TryParse(Date, out var d) ? d : Store.Today;
-    private int OccupiedCount => Store.Rooms.Count(r => r.status == "Occupied");
-    private int AvailableCount => Store.Rooms.Count(r => r.status == "Available");
-    private double OccupancyRate => Store.Rooms.Count == 0 ? 0 : (OccupiedCount * 100.0) / Store.Rooms.Count;
+    private int OccupiedCount => _rooms.Count(r => r.Status == RoomStatuses.Occupied);
+    private int AvailableCount => _rooms.Count(r => r.Status == RoomStatuses.Vacant);
+    private double OccupancyRate => _rooms.Count == 0 ? 0 : (OccupiedCount * 100.0) / _rooms.Count;
 }
 

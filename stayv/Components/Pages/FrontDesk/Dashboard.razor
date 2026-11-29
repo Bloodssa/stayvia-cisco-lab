@@ -1,5 +1,10 @@
 ﻿@page "/frontdesk"
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
 @inject MockStore Store
+@inject IRoomTypeService RoomTypeSvc
+@inject IRoomService RoomSvc
 
 <PageTitle>Front desk · Stayvia</PageTitle>
 
@@ -48,8 +53,8 @@
                         @foreach (var r in ArrivalsToday)
                         {
                             var guest = Store.GetUser(r.user_id);
-                            var room = Store.GetRoom(r.room_id);
-                            var roomType = room is null ? null : Store.GetRoomType(room.room_type_id);
+                            var room = _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id);
+                            var roomType = room is null ? null : _roomTypes.FirstOrDefault(rt => rt.RoomTypeId == room.RoomTypeId);
                             var balance = Store.GetBalance(r);
                             <tr>
                                 <td>
@@ -57,8 +62,8 @@
                                     <span class="table-sub">#@r.reservation_id</span>
                                 </td>
                                 <td>
-                                    <strong>Room @(room?.room_number ?? "—")</strong>
-                                    <span class="table-sub">@(roomType?.name ?? "")</span>
+                                    <strong>Room @(room?.RoomNumber ?? "—")</strong>
+                                    <span class="table-sub">@(roomType?.Name ?? "")</span>
                                 </td>
                                 <td class="num">@Store.GetNights(r)</td>
                                 <td><StatusBadge Status="@r.status" /></td>
@@ -102,8 +107,8 @@
                         @foreach (var r in DeparturesToday)
                         {
                             var guest = Store.GetUser(r.user_id);
-                            var room = Store.GetRoom(r.room_id);
-                            var roomType = room is null ? null : Store.GetRoomType(room.room_type_id);
+                            var room = _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id);
+                            var roomType = room is null ? null : _roomTypes.FirstOrDefault(rt => rt.RoomTypeId == room.RoomTypeId);
                             var balance = Store.GetBalance(r);
                             <tr>
                                 <td>
@@ -111,8 +116,8 @@
                                     <span class="table-sub">#@r.reservation_id</span>
                                 </td>
                                 <td>
-                                    <strong>Room @(room?.room_number ?? "—")</strong>
-                                    <span class="table-sub">@(roomType?.name ?? "")</span>
+                                    <strong>Room @(room?.RoomNumber ?? "—")</strong>
+                                    <span class="table-sub">@(roomType?.Name ?? "")</span>
                                 </td>
                                 <td class="num">@Store.GetNights(r)</td>
                                 <td><StatusBadge Status="@r.status" /></td>
@@ -130,6 +135,25 @@
 </div>
 
 @code {
+    private IReadOnlyList<RoomType> _roomTypes = [];
+    private IReadOnlyList<RoomListItem> _rooms = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var typesTask = RoomTypeSvc.GetAllAsync();
+        var roomsTask = RoomSvc.GetAllAsync();
+        await Task.WhenAll(typesTask, roomsTask);
+
+        if (typesTask.Result.Success && typesTask.Result.Value is not null)
+        {
+            _roomTypes = typesTask.Result.Value;
+        }
+        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
+        {
+            _rooms = roomsTask.Result.Value;
+        }
+    }
+
     private IReadOnlyList<ReservationRow> ArrivalsToday => Store.Reservations
         .Where(r => r.check_in_date == Store.Today && r.status != "Cancelled")
         .ToList();

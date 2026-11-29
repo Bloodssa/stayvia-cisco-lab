@@ -1,40 +1,283 @@
 @page "/admin/services"
-@inject MockStore Store
+@using System.ComponentModel.DataAnnotations
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
+@using stayv.Security
+@inject IHotelServiceService ServiceSvc
+@inject NavigationManager Nav
 
 <PageTitle>Services · Stayvia</PageTitle>
 
 <PageHeader Title="Services" Subtitle="Hotel add-on services available for reservations.">
     <Actions>
-        <a class="btn-lime" href="/admin/services/new">
+        <a class="btn-lime" href="/admin/services?modal=create">
             <Icon Name="plus" Size="16" />
             <span>Add service</span>
         </a>
     </Actions>
 </PageHeader>
 
-<div class="table-wrap">
-    <table class="table">
-        <thead>
-            <tr>
-                <th scope="col">Name</th>
-                <th scope="col" class="num">Price</th>
-                <th scope="col" class="num">Times requested</th>
-                <th scope="col" class="actions-col">Edit</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var svc in Store.Services)
-            {
-                var requested = Store.ReservationServices.Count(rs => rs.service_id == svc.service_id);
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert" role="alert">@_loadError</div>
+}
+else if (_items.Count == 0)
+{
+    <EmptyState IconName="concierge"
+                Title="No services yet"
+                Text="Add hotel add-on services such as breakfast, laundry, or airport transfers.">
+        <Action>
+            <a class="btn-lime" href="/admin/services?modal=create">
+                <Icon Name="plus" Size="16" />
+                <span>Add service</span>
+            </a>
+        </Action>
+    </EmptyState>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
                 <tr>
-                    <td><strong>@svc.name</strong></td>
-                    <td class="num">@Format.Money(svc.price)</td>
-                    <td class="num">@requested</td>
-                    <td class="actions-col">
-                        <a class="btn-outline btn-sm" href="/admin/services/@svc.service_id/edit">Edit</a>
-                    </td>
+                    <th scope="col">Name</th>
+                    <th scope="col" class="num">Price</th>
+                    <th scope="col" class="num">Times requested</th>
+                    <th scope="col" class="actions-col">Actions</th>
                 </tr>
+            </thead>
+            <tbody>
+                @foreach (var svc in _items)
+                {
+                    <tr>
+                        <td><strong>@svc.Name</strong></td>
+                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(svc.Price)</td>
+                        <td class="num">@svc.UsageCount</td>
+                        <td class="actions-col">
+                            <div style="display: inline-flex; align-items: center; gap: 6px;">
+                                @if (svc.UsageCount > 0)
+                                {
+                                    <span class="subtext" style="font-size: 12px; margin-right: 4px;">In use</span>
+                                }
+                                <a class="btn-outline btn-sm" href="/admin/services?modal=edit&id=@svc.ServiceId">Edit</a>
+                                <a class="btn-ghost-danger btn-sm" href="/admin/services?modal=delete&id=@svc.ServiceId">Delete</a>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (IsCreateOrEdit)
+{
+    var isEdit = Modal == "edit";
+    var editId = Id ?? Form.EditId;
+    var existingUsage = isEdit ? (_items.FirstOrDefault(x => x.ServiceId == editId)?.UsageCount ?? 0) : 0;
+
+    <Modal Title="@(isEdit ? "Edit service" : "Add service")"
+           Description="Set the add-on service name and unit price."
+           CloseHref="/admin/services"
+           Size="sm">
+        <ChildContent>
+            @if (!string.IsNullOrEmpty(_modalError))
+            {
+                <div class="alert" role="alert">@_modalError</div>
             }
-        </tbody>
-    </table>
-</div>
+
+            <EditForm id="service-form"
+                      Model="Form"
+                      FormName="service-form"
+                      method="post"
+                      OnValidSubmit="HandleSave">
+                <DataAnnotationsValidator />
+                <input type="hidden" name="Form.EditId" value="@(isEdit ? editId : 0)" />
+
+                <div class="field">
+                    <label for="svc-name">Service name</label>
+                    <InputText id="svc-name"
+                               @bind-Value="Form.Name"
+                               class="input"
+                               maxlength="80"
+                               placeholder="Breakfast Buffet"
+                               autofocus />
+                    <ValidationMessage For="() => Form.Name" class="field-error" />
+                </div>
+
+                <div class="field" style="margin-top: 14px;">
+                    <label for="svc-price">Price</label>
+                    <div class="input-prefix-group">
+                        <span class="input-prefix-addon" aria-hidden="true">₱</span>
+                        <InputNumber id="svc-price"
+                                     @bind-Value="Form.Price"
+                                     class="input"
+                                     step="0.01"
+                                     min="0.01" />
+                    </div>
+                    <ValidationMessage For="() => Form.Price" class="field-error" />
+                    @if (isEdit && existingUsage > 0)
+                    {
+                        <span class="subtext" style="font-size: 12px;">Price changes apply to new requests only.</span>
+                    }
+                </div>
+            </EditForm>
+        </ChildContent>
+        <Footer>
+            <a class="btn-outline" href="/admin/services">Cancel</a>
+            <button type="submit" form="service-form" class="btn-lime">
+                @(isEdit ? "Save changes" : "Add service")
+            </button>
+        </Footer>
+    </Modal>
+}
+else if (Modal == "delete" && Id.HasValue)
+{
+    var target = _items.FirstOrDefault(x => x.ServiceId == Id.Value);
+    <Modal Title="Delete service" CloseHref="/admin/services" Size="sm">
+        <ChildContent>
+            @if (target is null)
+            {
+                <div class="alert" role="alert">Service not found.</div>
+            }
+            else if (target.UsageCount > 0)
+            {
+                <div class="alert" role="alert">
+                    Can't delete <strong>@target.Name</strong> because it's on @target.UsageCount reservation(s).
+                </div>
+            }
+            else
+            {
+                <p>Delete <strong>@target.Name</strong>? This can't be undone.</p>
+                <EditForm id="service-delete"
+                          Model="DeleteForm"
+                          FormName="service-delete"
+                          method="post"
+                          OnValidSubmit="HandleDelete">
+                    <input type="hidden" name="DeleteForm.ServiceId" value="@target.ServiceId" />
+                </EditForm>
+            }
+        </ChildContent>
+        <Footer>
+            @if (target is null || target.UsageCount > 0)
+            {
+                <a class="btn-outline" href="/admin/services">Close</a>
+            }
+            else
+            {
+                <a class="btn-outline" href="/admin/services">Cancel</a>
+                <button type="submit" form="service-delete" class="btn-danger">Delete</button>
+            }
+        </Footer>
+    </Modal>
+}
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    [SupplyParameterFromQuery(Name = "modal")] public string? Modal { get; set; }
+    [SupplyParameterFromQuery(Name = "id")] public long? Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "service-form")] public ServiceFormModel Form { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "service-delete")] public DeleteFormModel DeleteForm { get; set; } = new();
+
+    private IReadOnlyList<ServiceListItem> _items = [];
+    private string? _loadError;
+    private string? _modalError;
+
+    private bool IsCreateOrEdit => Modal is "create" or "edit";
+    private bool IsPost => HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await ServiceSvc.GetAllAsync();
+        if (!result.Success)
+        {
+            _loadError = result.Error;
+            return;
+        }
+        _items = result.Value!;
+
+        if (Modal == "edit" && Id.HasValue && !IsPost)
+        {
+            var itemResult = await ServiceSvc.GetByIdAsync(Id.Value);
+            if (!itemResult.Success || itemResult.Value is null)
+            {
+                _modalError = itemResult.Error ?? "Service not found.";
+                return;
+            }
+
+            Form.EditId = itemResult.Value.ServiceId;
+            Form.Name = itemResult.Value.Name;
+            Form.Price = itemResult.Value.Price;
+        }
+    }
+
+    private async Task HandleSave()
+    {
+        var editId = Id ?? Form.EditId;
+        var isEdit = Modal == "edit" && editId > 0;
+        var request = new SaveServiceRequest(Form.Name, Form.Price);
+
+        if (isEdit)
+        {
+            var result = await ServiceSvc.UpdateAsync(editId, request);
+            if (!result.Success)
+            {
+                _modalError = result.Error;
+                return;
+            }
+
+            if (HttpContext is not null)
+                FlashMessages.Set(HttpContext, "success", $"Changes to {Form.Name.Trim()} were saved.");
+        }
+        else
+        {
+            var result = await ServiceSvc.CreateAsync(request);
+            if (!result.Success)
+            {
+                _modalError = result.Error;
+                return;
+            }
+
+            if (HttpContext is not null)
+                FlashMessages.Set(HttpContext, "success", $"{Form.Name.Trim()} was added.");
+        }
+
+        Nav.NavigateTo("/admin/services");
+    }
+
+    private async Task HandleDelete()
+    {
+        var targetId = DeleteForm.ServiceId > 0 ? DeleteForm.ServiceId : (Id ?? 0);
+        var existingName = _items.FirstOrDefault(x => x.ServiceId == targetId)?.Name ?? "Service";
+
+        var result = await ServiceSvc.DeleteAsync(targetId);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", $"{existingName} was deleted.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Couldn't delete service.");
+        }
+
+        Nav.NavigateTo("/admin/services");
+    }
+
+    public sealed class ServiceFormModel
+    {
+        public long EditId { get; set; }
+
+        [Required(ErrorMessage = "Service name is required.")]
+        [StringLength(80, MinimumLength = 2, ErrorMessage = "Name must be 2–80 characters.")]
+        public string Name { get; set; } = "";
+
+        [Range(0.01, 99999999.99, ErrorMessage = "Price must be greater than ₱0.")]
+        public decimal Price { get; set; } = 450m;
+    }
+
+    public sealed class DeleteFormModel
+    {
+        public long ServiceId { get; set; }
+    }
+}

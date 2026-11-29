@@ -1,82 +1,15 @@
 @page "/admin/room-types/new"
-@page "/admin/room-types/{Id:int}/edit"
-@inject MockStore Store
+@page "/admin/room-types/{Id:long}/edit"
 @inject NavigationManager Nav
 
-<PageTitle>@(IsEdit ? $"Edit {Form.Name}" : "Add room type") · Stayvia</PageTitle>
-
-<PageHeader Title="@(IsEdit ? $"Edit {Form.Name}" : "Add room type")" Subtitle="Set base weekday/weekend pricing and maximum occupancy.">
-    <Actions>
-        <a class="btn-outline" href="/admin/room-types">Back to room types</a>
-    </Actions>
-</PageHeader>
-
-<EditForm Model="Form" FormName="room-type-form" OnValidSubmit="HandleSubmit" class="panel">
-    <FormSection Title="Category" Description="Display name and guest capacity.">
-        <div class="form-grid">
-            <div class="field">
-                <label for="rt-name">Name</label>
-                <input id="rt-name" name="Form.Name" type="text" class="input" value="@Form.Name" placeholder="Deluxe Queen" />
-            </div>
-            <div class="field">
-                <label for="rt-occ">Max occupancy</label>
-                <input id="rt-occ" name="Form.MaxOccupancy" type="number" min="1" max="10" class="input" value="@Form.MaxOccupancy" />
-            </div>
-        </div>
-    </FormSection>
-
-    <FormSection Title="Base rates" Description="Standard nightly rates before seasonal multipliers.">
-        <div class="form-grid">
-            <div class="field">
-                <label for="rt-weekday">Base weekday rate (₱)</label>
-                <input id="rt-weekday" name="Form.BaseWeekDayRate" type="number" step="0.01" min="0" class="input" value="@Form.BaseWeekDayRate" />
-            </div>
-            <div class="field">
-                <label for="rt-weekend">Base weekend rate (₱)</label>
-                <input id="rt-weekend" name="Form.BaseWeekEndRate" type="number" step="0.01" min="0" class="input" value="@Form.BaseWeekEndRate" />
-            </div>
-        </div>
-    </FormSection>
-
-    <div class="form-footer">
-        <a class="btn-outline" href="/admin/room-types">Cancel</a>
-        <button type="submit" class="btn-lime">@(IsEdit ? "Save changes" : "Create room type")</button>
-    </div>
-</EditForm>
-
 @code {
-    [Parameter] public int? Id { get; set; }
-    [SupplyParameterFromForm] public RoomTypeFormModel Form { get; set; } = new();
-
-    private bool IsEdit => Id.HasValue;
+    [Parameter] public long? Id { get; set; }
 
     protected override void OnInitialized()
     {
-        if (IsEdit && string.IsNullOrWhiteSpace(Form.Name))
-        {
-            var existing = Store.GetRoomType(Id!.Value);
-            if (existing is not null)
-            {
-                Form.Name = existing.name;
-                Form.BaseWeekDayRate = existing.base_week_day_rate;
-                Form.BaseWeekEndRate = existing.base_week_end_rate;
-                Form.MaxOccupancy = existing.max_occupancy;
-            }
-        }
-        if (Form.MaxOccupancy <= 0) Form.MaxOccupancy = 2;
-    }
-
-    private void HandleSubmit()
-    {
-        Store.SaveRoomType(Id, Form.Name, Form.BaseWeekDayRate, Form.BaseWeekEndRate, Form.MaxOccupancy);
-        Nav.NavigateTo("/admin/room-types");
-    }
-
-    public sealed class RoomTypeFormModel
-    {
-        public string Name { get; set; } = "";
-        public decimal BaseWeekDayRate { get; set; } = 2500m;
-        public decimal BaseWeekEndRate { get; set; } = 3000m;
-        public int MaxOccupancy { get; set; } = 2;
+        var target = Id.HasValue
+            ? $"/admin/room-types?modal=edit&id={Id.Value}"
+            : "/admin/room-types?modal=create";
+        Nav.NavigateTo(target, replace: true);
     }
 }

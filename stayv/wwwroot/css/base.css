@@ -25,6 +25,13 @@
     --color-neutral: #47544d;
     --color-neutral-bg: #f4f4f3;
     --color-neutral-border: #e4e6e3;
+    /* Rate change badges */
+    --color-rate-increase: #854d0e;
+    --color-rate-increase-bg: #fef9e7;
+    --color-rate-increase-border: #f3df9c;
+    --color-rate-discount: #14532d;
+    --color-rate-discount-bg: #eef7f0;
+    --color-rate-discount-border: #c5e2cc;
     /* Focus: dark green ring */
     --color-focus-border: #0f2d1c;
     --color-focus: rgba(15, 45, 28, 0.18);
@@ -36,6 +43,7 @@
     --color-overlay: rgba(23, 23, 23, 0.76);
     --color-on-overlay: #ffffff;
     --color-on-overlay-muted: rgba(255, 255, 255, 0.8);
+    --color-modal-backdrop: rgba(23, 23, 23, 0.4);
     /* Radius (Tailwind scale) */
     --radius-btn: 0.375rem; /* rounded-md */
     --radius-control: 0.375rem; /* rounded-md: inputs, alerts, nav links */

@@ -1,13 +1,22 @@
 @page "/admin/rooms"
-@inject MockStore Store
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Services.Interfaces
+@using stayv.Security
+@using stayv.Services
+@inject IRoomService RoomSvc
+@inject IRoomTypeService RoomTypeSvc
+@inject RoomImageStorage ImageStorage
+@inject NavigationManager Nav
 
 <PageTitle>Rooms · Stayvia</PageTitle>
 
-<PageHeader Title="Rooms" Subtitle="Manage hotel rooms, floor assignments and current status.">
+<PageHeader Title="Rooms" Subtitle="Manage hotel rooms, floor assignments and photos.">
     <Actions>
         <a class="@(IsTableView ? "btn-outline" : "btn-lime")" href="@ViewUrl("grid")">Grid</a>
         <a class="@(IsTableView ? "btn-lime" : "btn-outline")" href="@ViewUrl("table")">Table</a>
-        <a class="btn-lime" href="/admin/rooms/new">
+        <a class="btn-lime" href="@CreateUrl()">
             <Icon Name="plus" Size="16" />
             <span>Add room</span>
         </a>
@@ -20,9 +29,9 @@
         <label for="room-type-filter">Room type</label>
         <select id="room-type-filter" name="type" class="input">
             <option value="">All types</option>
-            @foreach (var rt in Store.RoomTypes)
+            @foreach (var rt in _roomTypes)
             {
-                <option value="@rt.room_type_id" selected="@(RoomTypeId == rt.room_type_id)">@rt.name</option>
+                <option value="@rt.RoomTypeId" selected="@(RoomTypeId == rt.RoomTypeId)">@rt.Name</option>
             }
         </select>
     </div>
@@ -30,7 +39,7 @@
         <label for="floor-filter">Floor</label>
         <select id="floor-filter" name="floor" class="input">
             <option value="">All floors</option>
-            @foreach (var fl in Floors)
+            @foreach (var fl in _floors)
             {
                 <option value="@fl" selected="@(Floor == fl)">Floor @fl</option>
             }
@@ -40,17 +49,30 @@
         <label for="status-filter">Status</label>
         <select id="status-filter" name="status" class="input">
             <option value="">All statuses</option>
-            @foreach (var st in Statuses)
+            @foreach (var st in RoomStatuses.All)
             {
-                <option value="@st" selected="@(string.Equals(Status, st, StringComparison.OrdinalIgnoreCase))">@st</option>
+                <option value="@st" selected="@(string.Equals(Status, st, StringComparison.OrdinalIgnoreCase))">@StatusLabels.Room(st)</option>
             }
         </select>
     </div>
 </FilterBar>
 
-@if (FilteredRooms.Count == 0)
+@if (!string.IsNullOrEmpty(_loadError))
 {
-    <EmptyState IconName="bed" Title="No rooms match these filters" Text="Adjust room type, floor or status filters." />
+    <div class="alert" role="alert">@_loadError</div>
+}
+else if (_rooms.Count == 0)
+{
+    <EmptyState IconName="bed"
+                Title="No rooms found"
+                Text="No rooms match your current filters, or none have been added yet.">
+        <Action>
+            <a class="btn-lime" href="@CreateUrl()">
+                <Icon Name="plus" Size="16" />
+                <span>Add room</span>
+            </a>
+        </Action>
+    </EmptyState>
 }
 else if (IsTableView)
 {
@@ -58,26 +80,41 @@ else if (IsTableView)
         <table class="table">
             <thead>
                 <tr>
+                    <th scope="col">Photo</th>
                     <th scope="col">Room</th>
                     <th scope="col">Type</th>
                     <th scope="col" class="num">Floor</th>
                     <th scope="col" class="num">Weekday rate</th>
                     <th scope="col">Status</th>
-                    <th scope="col" class="actions-col">Edit</th>
+                    <th scope="col" class="actions-col">Actions</th>
                 </tr>
             </thead>
             <tbody>
-                @foreach (var rm in FilteredRooms)
+                @foreach (var rm in _rooms)
                 {
-                    var rt = Store.GetRoomType(rm.room_type_id);
                     <tr>
-                        <td><strong>Room @rm.room_number</strong></td>
-                        <td>@(rt?.name ?? "—")</td>
-                        <td class="num">@rm.floor_number</td>
-                        <td class="num">@(rt is null ? "—" : Format.Money(rt.base_week_day_rate))</td>
-                        <td><StatusBadge Status="@rm.status" /></td>
+                        <td>
+                            <div class="room-table-thumb">
+                                @if (!string.IsNullOrWhiteSpace(rm.PrimaryImagePath))
+                                {
+                                    <img src="@ImageUrl(rm.PrimaryImagePath)" alt="Room @rm.RoomNumber" loading="lazy" />
+                                }
+                                else
+                                {
+                                    <Icon Name="bed" Size="16" />
+                                }
+                            </div>
+                        </td>
+                        <td><strong>Room @rm.RoomNumber</strong></td>
+                        <td>@rm.RoomTypeName</td>
+                        <td class="num">@rm.FloorNumber</td>
+                        <td class="num">@Format.Money(rm.BaseWeekDayRate)</td>
+                        <td><StatusBadge Status="@rm.Status" /></td>
                         <td class="actions-col">
-                            <a class="btn-outline btn-sm" href="/admin/rooms/@rm.room_id/edit">Edit</a>
+                            <div style="display: inline-flex; align-items: center; gap: 6px;">
+                                <a class="btn-outline btn-sm" href="@EditUrl(rm.RoomId)">Edit</a>
+                                <a class="btn-ghost-danger btn-sm" href="@DeleteModalUrl(rm.RoomId)">Delete</a>
+                            </div>
                         </td>
                     </tr>
                 }
@@ -88,24 +125,33 @@ else if (IsTableView)
 else
 {
     <div class="room-grid">
-        @foreach (var rm in FilteredRooms)
+        @foreach (var rm in _rooms)
         {
-            var rt = Store.GetRoomType(rm.room_type_id);
             <article class="room-card">
-                <div class="room-thumb" aria-hidden="true">
-                    <Icon Name="bed" Size="28" />
+                <div class="room-thumb">
+                    @if (!string.IsNullOrWhiteSpace(rm.PrimaryImagePath))
+                    {
+                        <img src="@ImageUrl(rm.PrimaryImagePath)" alt="@rm.RoomTypeName Room @rm.RoomNumber" loading="lazy" />
+                    }
+                    else
+                    {
+                        <Icon Name="bed" Size="28" />
+                    }
                 </div>
                 <div class="room-card-body">
                     <div class="room-card-top">
-                        <span class="room-number">Room @rm.room_number</span>
-                        <StatusBadge Status="@rm.status" />
+                        <span class="room-number">Room @rm.RoomNumber</span>
+                        <StatusBadge Status="@rm.Status" />
                     </div>
                     <div class="room-meta">
-                        @(rt?.name ?? "—") · Floor @rm.floor_number
+                        @rm.RoomTypeName · Floor @rm.FloorNumber
                     </div>
                     <div class="room-card-top">
-                        <span class="subtext">@(rt is null ? "" : Format.Money(rt.base_week_day_rate) + "/night")</span>
-                        <a class="btn-outline btn-sm" href="/admin/rooms/@rm.room_id/edit">Edit</a>
+                        <span class="subtext">@Format.Money(rm.BaseWeekDayRate)/night</span>
+                        <div style="display: inline-flex; gap: 6px;">
+                            <a class="btn-outline btn-sm" href="@EditUrl(rm.RoomId)">Edit</a>
+                            <a class="btn-ghost-danger btn-sm" href="@DeleteModalUrl(rm.RoomId)">Delete</a>
+                        </div>
                     </div>
                 </div>
             </article>
@@ -113,25 +159,150 @@ else
     </div>
 }
 
+@if (Modal == "delete" && Id.HasValue)
+{
+    var target = _rooms.FirstOrDefault(x => x.RoomId == Id.Value);
+    <Modal Title="Delete room"
+           CloseHref="@ListUrlWithFilters()"
+           Size="sm">
+        <ChildContent>
+            @if (target is null)
+            {
+                <div class="alert" role="alert">Room not found.</div>
+            }
+            else if (target.ReservationCount > 0)
+            {
+                <div class="alert" role="alert">
+                    <strong>Room @target.RoomNumber</strong> can't be deleted because it has @target.ReservationCount reservation(s). Set it to Maintenance instead.
+                </div>
+            }
+            else
+            {
+                <p>Delete <strong>Room @target.RoomNumber</strong>? Its photos will be deleted too. This can't be undone.</p>
+                <EditForm id="room-delete"
+                          Model="DeleteForm"
+                          FormName="room-delete"
+                          method="post"
+                          OnValidSubmit="HandleDelete">
+                    <input type="hidden" name="DeleteForm.RoomId" value="@target.RoomId" />
+                </EditForm>
+            }
+        </ChildContent>
+        <Footer>
+            @if (target is null || target.ReservationCount > 0)
+            {
+                <a class="btn-outline" href="@ListUrlWithFilters()">Close</a>
+            }
+            else
+            {
+                <a class="btn-outline" href="@ListUrlWithFilters()">Cancel</a>
+                <button type="submit" form="room-delete" class="btn-danger">Delete</button>
+            }
+        </Footer>
+    </Modal>
+}
+
 @code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
     [SupplyParameterFromQuery(Name = "type")] public long? RoomTypeId { get; set; }
     [SupplyParameterFromQuery(Name = "floor")] public int? Floor { get; set; }
     [SupplyParameterFromQuery(Name = "status")] public string? Status { get; set; }
+    [SupplyParameterFromQuery(Name = "modal")] public string? Modal { get; set; }
+    [SupplyParameterFromQuery(Name = "id")] public long? Id { get; set; }
 
-    private static readonly int[] Floors = [1, 2, 3];
-    private static readonly string[] Statuses = ["Available", "Occupied", "Maintenance"];
+    [SupplyParameterFromForm(FormName = "room-delete")] public DeleteFormModel DeleteForm { get; set; } = new();
+
+    private IReadOnlyList<RoomListItem> _rooms = [];
+    private IReadOnlyList<RoomType> _roomTypes = [];
+    private IReadOnlyList<int> _floors = [];
+    private string? _loadError;
 
     private bool IsTableView => string.Equals(View, "table", StringComparison.OrdinalIgnoreCase);
     private string ActiveView => IsTableView ? "table" : "grid";
 
-    private string ViewUrl(string view)
-        => $"/admin/rooms?view={view}&type={RoomTypeId}&floor={Floor}&status={Uri.EscapeDataString(Status ?? "")}";
+    protected override async Task OnInitializedAsync()
+    {
+        if (Modal == "create")
+        {
+            Nav.NavigateTo(CreateUrl(), replace: true);
+            return;
+        }
+        if (Modal == "edit" && Id.HasValue)
+        {
+            Nav.NavigateTo(EditUrl(Id.Value), replace: true);
+            return;
+        }
 
-    private IReadOnlyList<RoomRow> FilteredRooms => Store.Rooms
-        .Where(r => !RoomTypeId.HasValue || r.room_type_id == RoomTypeId.Value)
-        .Where(r => !Floor.HasValue || r.floor_number == Floor.Value)
-        .Where(r => string.IsNullOrWhiteSpace(Status) || string.Equals(r.status, Status, StringComparison.OrdinalIgnoreCase))
-        .OrderBy(r => r.room_number)
-        .ToList();
+        var roomsTask = RoomSvc.GetAllAsync(RoomTypeId, Floor, Status);
+        var typesTask = RoomTypeSvc.GetAllAsync();
+        var floorsTask = RoomSvc.GetFloorsAsync();
+
+        await Task.WhenAll(roomsTask, typesTask, floorsTask);
+
+        if (!roomsTask.Result.Success)
+        {
+            _loadError = roomsTask.Result.Error;
+            return;
+        }
+
+        _rooms = roomsTask.Result.Value!;
+        if (typesTask.Result.Success && typesTask.Result.Value is not null)
+            _roomTypes = typesTask.Result.Value;
+        if (floorsTask.Result.Success && floorsTask.Result.Value is not null)
+            _floors = floorsTask.Result.Value;
+    }
+
+    private async Task HandleDelete()
+    {
+        var targetId = DeleteForm.RoomId > 0 ? DeleteForm.RoomId : (Id ?? 0);
+        var roomNum = _rooms.FirstOrDefault(x => x.RoomId == targetId)?.RoomNumber ?? targetId.ToString();
+
+        var result = await RoomSvc.DeleteWithImagesAsync(targetId);
+        if (result.Success)
+        {
+            foreach (var path in result.Value ?? [])
+                ImageStorage.Delete(path);
+
+            if (HttpContext is not null)
+                FlashMessages.Set(HttpContext, "success", $"Room {roomNum} was deleted.");
+        }
+        else if (HttpContext is not null)
+        {
+            FlashMessages.Set(HttpContext, "error", result.Error ?? "Couldn't delete room.");
+        }
+
+        Nav.NavigateTo(ListUrlWithFilters());
+    }
+
+    private string ViewUrl(string view) => BuildUrl(view, null, null);
+    private string ListUrlWithFilters() => BuildUrl(ActiveView, null, null);
+    private string DeleteModalUrl(long id) => BuildUrl(ActiveView, "delete", id);
+    private string CreateUrl() => $"/admin/rooms/new?returnUrl={Uri.EscapeDataString(ListUrlWithFilters())}";
+    private string EditUrl(long id) => $"/admin/rooms/{id}/edit?returnUrl={Uri.EscapeDataString(ListUrlWithFilters())}";
+
+    private string BuildUrl(string view, string? modal, long? id)
+    {
+        var qs = new List<string> { $"view={Uri.EscapeDataString(view)}" };
+        if (RoomTypeId.HasValue) qs.Add($"type={RoomTypeId.Value}");
+        if (Floor.HasValue) qs.Add($"floor={Floor.Value}");
+        if (!string.IsNullOrWhiteSpace(Status)) qs.Add($"status={Uri.EscapeDataString(Status)}");
+        if (!string.IsNullOrWhiteSpace(modal)) qs.Add($"modal={Uri.EscapeDataString(modal)}");
+        if (id.HasValue) qs.Add($"id={id.Value}");
+        return $"/admin/rooms?{string.Join("&", qs)}";
+    }
+
+    private static string ImageUrl(string relativePath)
+    {
+        var clean = relativePath.Replace('\\', '/').TrimStart('/');
+        return clean.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase)
+            ? $"/{clean}"
+            : $"/room-images/{clean}";
+    }
+
+    public sealed class DeleteFormModel
+    {
+        public long RoomId { get; set; }
+    }
 }

@@ -6,6 +6,9 @@
 # dotenv files
 .env
 
+# Runtime uploaded room photos
+wwwroot/uploads/
+
 # User-specific files
 *.rsuser
 *.suo

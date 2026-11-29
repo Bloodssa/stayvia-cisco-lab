@@ -1,5 +1,10 @@
 @page "/admin/reports/revenue"
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
 @inject MockStore Store
+@inject IRoomTypeService RoomTypeSvc
+@inject IRoomService RoomSvc
 
 <PageTitle>Revenue by room type · Stayvia</PageTitle>
 
@@ -68,6 +73,25 @@
     [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
     [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
 
+    private IReadOnlyList<RoomType> _roomTypes = [];
+    private IReadOnlyList<RoomListItem> _rooms = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var typesTask = RoomTypeSvc.GetAllAsync();
+        var roomsTask = RoomSvc.GetAllAsync();
+        await Task.WhenAll(typesTask, roomsTask);
+
+        if (typesTask.Result.Success && typesTask.Result.Value is not null)
+        {
+            _roomTypes = typesTask.Result.Value;
+        }
+        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
+        {
+            _rooms = roomsTask.Result.Value;
+        }
+    }
+
     private IReadOnlyList<(string Name, int Bookings, int Nights, decimal Revenue)> Rows
     {
         get
@@ -81,13 +105,13 @@
                 .Where(r => !hasTo || r.check_in_date <= toDate)
                 .ToList();
 
-            return Store.RoomTypes.Select(rt =>
+            return _roomTypes.Select(rt =>
             {
                 var matching = validReservations
-                    .Where(r => Store.GetRoom(r.room_id)?.room_type_id == rt.room_type_id)
+                    .Where(r => _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id)?.RoomTypeId == rt.RoomTypeId)
                     .ToList();
                 return (
-                    rt.name,
+                    rt.Name,
                     matching.Count,
                     matching.Sum(Store.GetNights),
                     matching.Sum(r => r.total_amount)

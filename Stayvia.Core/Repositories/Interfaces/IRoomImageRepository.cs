@@ -5,6 +5,8 @@ namespace db1.Repositories.Interfaces
     public interface IRoomImageRepository
     {
         Task<IReadOnlyList<RoomImage>> GetByRoomIdAsync(long roomId);
+        Task<RoomImage?> GetByIdAsync(long imageId);
+        Task<int> CountByRoomAsync(long roomId);
         Task<long> AddAsync(long roomId, string imagePath, bool isPrimary);
         /// <summary>Deletes image record and returns the deleted image_path.</summary>
         Task<string> DeleteAsync(long imageId);
@@ -14,4 +16,3 @@ namespace db1.Repositories.Interfaces
         Task PromoteOldestAsync(long roomId);
     }
 }
-

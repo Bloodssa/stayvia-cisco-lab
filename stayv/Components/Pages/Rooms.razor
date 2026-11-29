@@ -6,7 +6,9 @@
 @inject IRoomTypeService RoomTypeSvc
 @inject IRoomService RoomSvc
 @inject IReservationService ReservationSvc
+@inject IPricingService PricingSvc
 @inject IRoomImageStorage ImageStorage
+@inject IWebHostEnvironment Env
 @inject NavigationManager Nav
 
 <PageTitle>Rooms · @HotelInfo.Name</PageTitle>
@@ -48,11 +50,11 @@
     <ChipGroup Label="Filter by room type">
         <FilterChip Text="All rooms"
                     IconName="grid"
-                    Href="@Nav.GetUriWithQueryParameter("type", (int?)null)"
+                    Href="@Nav.GetUriWithQueryParameter("type", (long?)null)"
                     Active="@(!Type.HasValue)" />
         @foreach (var rt in RoomTypes)
         {
-            var typeId = (int)rt.RoomTypeId;
+            var typeId = rt.RoomTypeId;
             <FilterChip Text="@rt.Name"
                         IconName="@IconForRoomType(rt.Name)"
                         Href="@Nav.GetUriWithQueryParameter("type", typeId)"
@@ -185,7 +187,7 @@ else
 }
 
 @code {
-    [SupplyParameterFromQuery(Name = "type")] public int? Type { get; set; }
+    [SupplyParameterFromQuery(Name = "type")] public long? Type { get; set; }
     [SupplyParameterFromQuery(Name = "checkIn")] public string? CheckInParam { get; set; }
     [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutParam { get; set; }
     [SupplyParameterFromQuery(Name = "guests")] public int? Guests { get; set; }
@@ -260,16 +262,15 @@ else
             // Pricing depends on the room TYPE, so quote once per type, not once per room.
             foreach (var group in roomList.GroupBy(r => r.RoomTypeId))
             {
-                var pricing = await ReservationSvc.ComputePricingAsync(
-                    group.First().RoomId, checkIn, checkOut, Array.Empty<ReservationServiceLine>());
+                var pricing = await PricingSvc.QuoteAsync(group.Key, ParsedCheckIn!.Value, ParsedCheckOut!.Value);
 
                 if (pricing.Success && pricing.Value is { } p)
                 {
                     quotes[group.Key] = new RoomQuote(
-                        p.RoomTotal,
-                        p.NightlyBreakdown.Count,
-                        p.NightlyBreakdown.Any(n => n.SeasonLabel is not null),
-                        p.NightlyBreakdown.Select(n => n.SeasonLabel).FirstOrDefault(s => s is not null));
+                        p.RoomSubtotal,
+                        p.Nights.Count,
+                        p.HasSeasonalRate,
+                        p.SeasonName);
                 }
                 else
                 {
@@ -316,6 +317,13 @@ else
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
 
+        var clean = path.Replace('\\', '/').TrimStart('/');
+        if (clean.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase))
+        {
+            var wwwrootPath = Path.Combine(Env.WebRootPath, clean.Replace('/', Path.DirectorySeparatorChar));
+            return File.Exists(wwwrootPath) ? $"/{clean}" : null;
+        }
+
         try
         {
             if (!File.Exists(ImageStorage.GetFullPath(path))) return null;
@@ -326,8 +334,7 @@ else
         }
 
         var url = string.Join("/",
-            path.Replace('\\', '/')
-                .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            clean.Split('/', StringSplitOptions.RemoveEmptyEntries)
                 .Select(Uri.EscapeDataString));
 
         return $"/room-images/{url}";

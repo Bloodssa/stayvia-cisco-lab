@@ -1,44 +1,334 @@
 @page "/admin/room-types"
-@inject MockStore Store
+@using System.ComponentModel.DataAnnotations
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
+@using stayv.Security
+@inject IRoomTypeService RoomTypeSvc
+@inject NavigationManager Nav
 
 <PageTitle>Room types · Stayvia</PageTitle>
 
 <PageHeader Title="Room types" Subtitle="Base weekday/weekend rates and occupancy limits.">
     <Actions>
-        <a class="btn-lime" href="/admin/room-types/new">
+        <a class="btn-lime" href="/admin/room-types?modal=create">
             <Icon Name="plus" Size="16" />
             <span>Add room type</span>
         </a>
     </Actions>
 </PageHeader>
 
-<div class="table-wrap">
-    <table class="table">
-        <thead>
-            <tr>
-                <th scope="col">Name</th>
-                <th scope="col" class="num">Weekday rate</th>
-                <th scope="col" class="num">Weekend rate</th>
-                <th scope="col" class="num">Max occupancy</th>
-                <th scope="col" class="num">Rooms</th>
-                <th scope="col" class="actions-col">Edit</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var rt in Store.RoomTypes)
-            {
-                var count = Store.Rooms.Count(r => r.room_type_id == rt.room_type_id);
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert" role="alert">@_loadError</div>
+}
+else if (_items.Count == 0)
+{
+    <EmptyState IconName="layers"
+                Title="No room types yet"
+                Text="Create a room type to set weekday and weekend rates and guest capacity.">
+        <Action>
+            <a class="btn-lime" href="/admin/room-types?modal=create">
+                <Icon Name="plus" Size="16" />
+                <span>Add room type</span>
+            </a>
+        </Action>
+    </EmptyState>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
                 <tr>
-                    <td><strong>@rt.name</strong></td>
-                    <td class="num">@Format.Money(rt.base_week_day_rate)</td>
-                    <td class="num">@Format.Money(rt.base_week_end_rate)</td>
-                    <td class="num">@rt.max_occupancy guest(s)</td>
-                    <td class="num">@count</td>
-                    <td class="actions-col">
-                        <a class="btn-outline btn-sm" href="/admin/room-types/@rt.room_type_id/edit">Edit</a>
-                    </td>
+                    <th scope="col">Name</th>
+                    <th scope="col" class="num">Weekday rate</th>
+                    <th scope="col" class="num">Weekend rate</th>
+                    <th scope="col" class="num">Max occupancy</th>
+                    <th scope="col" class="num">Rooms</th>
+                    <th scope="col" class="actions-col">Actions</th>
                 </tr>
+            </thead>
+            <tbody>
+                @foreach (var rt in _items)
+                {
+                    <tr>
+                        <td><strong>@rt.Name</strong></td>
+                        <td class="num">@Format.Money(rt.BaseWeekDayRate)</td>
+                        <td class="num">@Format.Money(rt.BaseWeekEndRate)</td>
+                        <td class="num">@rt.MaxOccupancy guest(s)</td>
+                        <td class="num">@rt.RoomCount</td>
+                        <td class="actions-col">
+                            <div style="display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                @if (rt.RoomCount > 0)
+                                {
+                                    <span class="subtext" style="font-size: 12px; margin-right: 4px;">In use</span>
+                                }
+                                <a class="btn-outline btn-sm" href="/admin/room-types?modal=edit&id=@rt.RoomTypeId">Edit</a>
+                                <a class="btn-ghost-danger btn-sm" href="/admin/room-types?modal=delete&id=@rt.RoomTypeId">Delete</a>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (IsCreateOrEdit)
+{
+    var isEdit = Modal == "edit";
+    <Modal Title="@(isEdit ? "Edit room type" : "Add room type")"
+           Description="Set base weekday/weekend pricing and maximum guest capacity."
+           CloseHref="/admin/room-types">
+        <ChildContent>
+            @if (!string.IsNullOrEmpty(_modalError))
+            {
+                <div class="alert" role="alert">@_modalError</div>
             }
-        </tbody>
-    </table>
-</div>
+
+            <EditForm id="room-type-form"
+                      Model="Form"
+                      FormName="room-type-form"
+                      method="post"
+                      OnValidSubmit="HandleSave">
+                <DataAnnotationsValidator />
+                <input type="hidden" name="Form.EditId" value="@(isEdit ? (Id ?? Form.EditId) : 0)" />
+
+                <div class="modal-grid-2">
+                    <div class="field">
+                        <label for="rt-name">Name</label>
+                        <InputText id="rt-name"
+                                   @bind-Value="Form.Name"
+                                   class="input"
+                                   maxlength="60"
+                                   placeholder="Deluxe Queen"
+                                   autofocus />
+                        <ValidationMessage For="() => Form.Name" class="field-error" />
+                    </div>
+
+                    <div class="field">
+                        <label for="rt-occ">Max occupancy</label>
+                        <InputNumber id="rt-occ"
+                                     @bind-Value="Form.MaxOccupancy"
+                                     class="input"
+                                     min="1"
+                                     max="10" />
+                        <ValidationMessage For="() => Form.MaxOccupancy" class="field-error" />
+                    </div>
+                </div>
+
+                <div class="modal-grid-2" style="margin-top: 14px;">
+                    <div class="field">
+                        <label for="rt-weekday">Base weekday rate (₱)</label>
+                        <InputNumber id="rt-weekday"
+                                     @bind-Value="Form.BaseWeekDayRate"
+                                     class="input"
+                                     step="0.01" />
+                        <ValidationMessage For="() => Form.BaseWeekDayRate" class="field-error" />
+                    </div>
+
+                    <div class="field">
+                        <label for="rt-weekend">Base weekend rate (₱)</label>
+                        <InputNumber id="rt-weekend"
+                                     @bind-Value="Form.BaseWeekEndRate"
+                                     class="input"
+                                     step="0.01" />
+                        <ValidationMessage For="() => Form.BaseWeekEndRate" class="field-error" />
+                    </div>
+                </div>
+                <p class="modal-hint">Weekend nights are Friday and Saturday.</p>
+            </EditForm>
+        </ChildContent>
+        <Footer>
+            <a class="btn-outline" href="/admin/room-types">Cancel</a>
+            <button type="submit" form="room-type-form" class="btn-lime">
+                @(isEdit ? "Save changes" : "Create room type")
+            </button>
+        </Footer>
+    </Modal>
+}
+else if (Modal == "delete" && Id.HasValue)
+{
+    var target = _items.FirstOrDefault(x => x.RoomTypeId == Id.Value);
+    <Modal Title="Delete room type"
+           CloseHref="/admin/room-types"
+           Size="sm">
+        <ChildContent>
+            @if (target is null)
+            {
+                <p class="subtext">This room type could not be found.</p>
+            }
+            else if (target.RoomCount > 0 || target.SeasonalRateCount > 0)
+            {
+                <div class="alert" role="alert">
+                    <strong>@target.Name</strong> can't be deleted right now:
+                    @if (target.RoomCount > 0 && target.SeasonalRateCount > 0)
+                    {
+                        <span>@target.RoomCount room(s) and @target.SeasonalRateCount seasonal rate(s) still reference it.</span>
+                    }
+                    else if (target.RoomCount > 0)
+                    {
+                        <span>@target.RoomCount room(s) still use it. Reassign or delete those rooms first.</span>
+                    }
+                    else
+                    {
+                        <span>@target.SeasonalRateCount seasonal rate(s) still reference it. Delete those first.</span>
+                    }
+                </div>
+                @if (target.RoomCount > 0)
+                {
+                    <div>
+                        <a class="btn-outline btn-sm" href="/admin/rooms?type=@target.RoomTypeId">View rooms</a>
+                    </div>
+                }
+            }
+            else
+            {
+                <p>Delete <strong>@target.Name</strong>? This can't be undone.</p>
+                <EditForm id="room-type-delete"
+                          Model="DeleteForm"
+                          FormName="room-type-delete"
+                          method="post"
+                          OnValidSubmit="HandleDelete">
+                    <input type="hidden" name="DeleteForm.RoomTypeId" value="@target.RoomTypeId" />
+                </EditForm>
+            }
+        </ChildContent>
+        <Footer>
+            @if (target is null || target.RoomCount > 0 || target.SeasonalRateCount > 0)
+            {
+                <a class="btn-outline" href="/admin/room-types">Close</a>
+            }
+            else
+            {
+                <a class="btn-outline" href="/admin/room-types">Cancel</a>
+                <button type="submit" form="room-type-delete" class="btn-danger">Delete</button>
+            }
+        </Footer>
+    </Modal>
+}
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    [SupplyParameterFromQuery(Name = "modal")] public string? Modal { get; set; }
+    [SupplyParameterFromQuery(Name = "id")] public long? Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "room-type-form")] public RoomTypeFormModel Form { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "room-type-delete")] public DeleteFormModel DeleteForm { get; set; } = new();
+
+    private IReadOnlyList<RoomTypeListItem> _items = [];
+    private string? _loadError;
+    private string? _modalError;
+
+    private bool IsCreateOrEdit => Modal is "create" or "edit";
+    private bool IsPost => HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var listResult = await RoomTypeSvc.GetAllWithCountsAsync();
+        if (!listResult.Success)
+        {
+            _loadError = listResult.Error;
+            return;
+        }
+        _items = listResult.Value!;
+
+        if (Modal == "edit" && Id.HasValue && !IsPost)
+        {
+            var itemResult = await RoomTypeSvc.GetByIdAsync(Id.Value);
+            if (!itemResult.Success || itemResult.Value is null)
+            {
+                _modalError = itemResult.Error ?? "Room type not found.";
+                return;
+            }
+
+            var rt = itemResult.Value;
+            Form.EditId = rt.RoomTypeId;
+            Form.Name = rt.Name;
+            Form.BaseWeekDayRate = rt.BaseWeekDayRate;
+            Form.BaseWeekEndRate = rt.BaseWeekEndRate;
+            Form.MaxOccupancy = rt.MaxOccupancy;
+        }
+    }
+
+    private async Task HandleSave()
+    {
+        var editId = Id ?? Form.EditId;
+        var isEdit = Modal == "edit" && editId > 0;
+        var request = new SaveRoomTypeRequest(
+            Form.Name,
+            Form.BaseWeekDayRate,
+            Form.BaseWeekEndRate,
+            Form.MaxOccupancy);
+
+        if (isEdit)
+        {
+            var result = await RoomTypeSvc.UpdateAsync(editId, request);
+            if (!result.Success)
+            {
+                _modalError = result.Error;
+                return;
+            }
+
+            if (HttpContext is not null)
+                FlashMessages.Set(HttpContext, "success", $"Changes to {Form.Name.Trim()} were saved.");
+
+            Nav.NavigateTo("/admin/room-types");
+        }
+        else
+        {
+            var result = await RoomTypeSvc.CreateAsync(request);
+            if (!result.Success)
+            {
+                _modalError = result.Error;
+                return;
+            }
+
+            if (HttpContext is not null)
+                FlashMessages.Set(HttpContext, "success", $"{result.Value!.Name} was created.");
+
+            Nav.NavigateTo("/admin/room-types");
+        }
+    }
+
+    private async Task HandleDelete()
+    {
+        var targetId = DeleteForm.RoomTypeId > 0 ? DeleteForm.RoomTypeId : (Id ?? 0);
+        var existingName = _items.FirstOrDefault(x => x.RoomTypeId == targetId)?.Name ?? "Room type";
+
+        var result = await RoomTypeSvc.DeleteAsync(targetId);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", $"{existingName} was deleted.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Couldn't delete room type.");
+        }
+
+        Nav.NavigateTo("/admin/room-types");
+    }
+
+    public sealed class RoomTypeFormModel
+    {
+        public long EditId { get; set; }
+
+        [Required(ErrorMessage = "Room type name is required.")]
+        [StringLength(60, MinimumLength = 2, ErrorMessage = "Name must be 2–60 characters.")]
+        public string Name { get; set; } = "";
+
+        [Range(0.01, 99999999.99, ErrorMessage = "Weekday rate must be greater than ₱0.")]
+        public decimal BaseWeekDayRate { get; set; } = 2500m;
+
+        [Range(0.01, 99999999.99, ErrorMessage = "Weekend rate must be greater than ₱0.")]
+        public decimal BaseWeekEndRate { get; set; } = 3000m;
+
+        [Range(1, 10, ErrorMessage = "Max occupancy must be between 1 and 10.")]
+        public int MaxOccupancy { get; set; } = 2;
+    }
+
+    public sealed class DeleteFormModel
+    {
+        public long RoomTypeId { get; set; }
+    }
+}

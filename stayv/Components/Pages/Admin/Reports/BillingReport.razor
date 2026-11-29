@@ -1,5 +1,8 @@
 @page "/admin/reports/billing"
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
 @inject MockStore Store
+@inject IRoomService RoomSvc
 
 <PageTitle>Billing statement report · Stayvia</PageTitle>
 
@@ -40,12 +43,12 @@
 @if (Selected is not null)
 {
     var guest = Store.GetUser(Selected.user_id);
-    var room = Store.GetRoom(Selected.room_id);
+    var room = _rooms.FirstOrDefault(r => r.RoomId == Selected.room_id);
     var paid = Store.GetPaidAmount(Selected.reservation_id);
     var balance = Store.GetBalance(Selected);
 
     <div class="stat-grid">
-        <StatCard Label="Total charges" Value="@Format.Money(Selected.total_amount)" Hint="@($"Room {room?.room_number} · {Store.GetNights(Selected)} night(s)")" />
+        <StatCard Label="Total charges" Value="@Format.Money(Selected.total_amount)" Hint="@($"Room {room?.RoomNumber} · {Store.GetNights(Selected)} night(s)")" />
         <StatCard Label="Total paid" Value="@Format.Money(paid)" Hint="@($"{Payments.Count} payment(s)")" />
         <StatCard Label="Balance due" Value="@Format.Money(balance)" Hint="@(guest?.full_name ?? "Guest")" />
     </div>
@@ -87,6 +90,17 @@
 @code {
     [SupplyParameterFromQuery(Name = "reservationId")] public long? ReservationId { get; set; }
     [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
+
+    private IReadOnlyList<RoomListItem> _rooms = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await RoomSvc.GetAllAsync();
+        if (result.Success && result.Value is not null)
+        {
+            _rooms = result.Value;
+        }
+    }
 
     private long SelectedId => ReservationId ?? Store.Reservations[0].reservation_id;
     private ReservationRow? Selected => Store.GetReservation(SelectedId);

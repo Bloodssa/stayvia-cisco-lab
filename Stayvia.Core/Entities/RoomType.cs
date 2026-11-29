@@ -9,6 +9,6 @@ namespace db1.Entities
         public string Name { get; set; } = string.Empty;
         public decimal BaseWeekDayRate { get; set; }
         public decimal BaseWeekEndRate { get; set; }
-        public byte MaxOccupancy { get; set; }
+        public int MaxOccupancy { get; set; }
     }
 }

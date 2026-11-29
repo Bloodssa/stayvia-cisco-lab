@@ -1,5 +1,8 @@
 @page "/admin/reports/guest-history"
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
 @inject MockStore Store
+@inject IRoomService RoomSvc
 
 <PageTitle>Guest transaction history · Stayvia</PageTitle>
 
@@ -56,10 +59,10 @@
         <tbody>
             @foreach (var r in GuestReservations)
             {
-                var room = Store.GetRoom(r.room_id);
+                var room = _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id);
                 <tr>
                     <td><strong>#@r.reservation_id</strong></td>
-                    <td>Room @(room?.room_number ?? "—")</td>
+                    <td>Room @(room?.RoomNumber ?? "—")</td>
                     <td>@Format.Date(r.check_in_date) – @Format.Date(r.check_out_date)</td>
                     <td><StatusBadge Status="@r.status" /></td>
                     <td class="num">@Format.Money(r.total_amount)</td>
@@ -73,6 +76,17 @@
 @code {
     [SupplyParameterFromQuery(Name = "guestId")] public long? GuestId { get; set; }
     [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
+
+    private IReadOnlyList<RoomListItem> _rooms = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await RoomSvc.GetAllAsync();
+        if (result.Success && result.Value is not null)
+        {
+            _rooms = result.Value;
+        }
+    }
 
     private IReadOnlyList<UserRow> Guests => Store.Users
         .Where(u => u.role == UserRoles.Guest)

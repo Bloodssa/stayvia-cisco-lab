@@ -1,48 +1,546 @@
 @page "/admin/seasonal-rates"
-@inject MockStore Store
+@using System.ComponentModel.DataAnnotations
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Helpers
+@using db1.Services.Interfaces
+@using stayv.Security
+@inject ISeasonalRateService SeasonalRateSvc
+@inject IRoomTypeService RoomTypeSvc
+@inject TimeProvider Clock
+@inject NavigationManager Nav
 
 <PageTitle>Seasonal rates · Stayvia</PageTitle>
 
 <PageHeader Title="Seasonal rates" Subtitle="Date-range multipliers applied on top of base room rates.">
     <Actions>
-        <a class="btn-lime" href="/admin/seasonal-rates/new">
+        <a class="btn-lime" href="@ModalUrl("create")">
             <Icon Name="plus" Size="16" />
             <span>Add seasonal rate</span>
         </a>
     </Actions>
 </PageHeader>
 
-<div class="table-wrap">
-    <table class="table">
-        <thead>
-            <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Room type</th>
-                <th scope="col">Start date</th>
-                <th scope="col">End date</th>
-                <th scope="col" class="num">Multiplier</th>
-                <th scope="col">Status</th>
-                <th scope="col" class="actions-col">Edit</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var sr in Store.SeasonalRates)
+<div class="rooms-toolbar" style="margin-bottom: 16px;">
+    <ChipGroup Label="Filter by status">
+        <FilterChip Text="Current" Href="@StatusUrl("current")" Active="@(ActiveStatus == "current")" />
+        <FilterChip Text="All" Href="@StatusUrl("all")" Active="@(ActiveStatus == "all")" />
+        <FilterChip Text="Active" Href="@StatusUrl("active")" Active="@(ActiveStatus == "active")" />
+        <FilterChip Text="Upcoming" Href="@StatusUrl("upcoming")" Active="@(ActiveStatus == "upcoming")" />
+        <FilterChip Text="Expired" Href="@StatusUrl("expired")" Active="@(ActiveStatus == "expired")" />
+    </ChipGroup>
+
+    <form method="get" action="/admin/seasonal-rates" class="sort-form">
+        <input type="hidden" name="status" value="@ActiveStatus" />
+        <label for="sr-type-filter">Room type</label>
+        <select id="sr-type-filter" name="type" class="input" onchange="this.form.submit()">
+            <option value="">All room types</option>
+            @foreach (var rt in _roomTypes)
             {
-                var rt = Store.GetRoomType(sr.room_type_id);
-                var pct = (int)Math.Round((sr.rate_multiplier - 1m) * 100m);
-                var sign = pct >= 0 ? "+" : "";
-                <tr>
-                    <td><strong>@sr.name</strong></td>
-                    <td>@(rt?.name ?? "—")</td>
-                    <td>@Format.Date(sr.start_date)</td>
-                    <td>@Format.Date(sr.end_date)</td>
-                    <td class="num">×@sr.rate_multiplier.ToString("0.00") (@sign@pct%)</td>
-                    <td><StatusBadge Status="@Store.GetSeasonalStatus(sr)" /></td>
-                    <td class="actions-col">
-                        <a class="btn-outline btn-sm" href="/admin/seasonal-rates/@sr.seasonal_rate_id/edit">Edit</a>
-                    </td>
-                </tr>
+                <option value="@rt.RoomTypeId" selected="@(RoomTypeId == rt.RoomTypeId)">@rt.Name</option>
             }
-        </tbody>
-    </table>
+        </select>
+    </form>
 </div>
+
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert" role="alert">@_loadError</div>
+}
+else if (FilteredItems.Count == 0)
+{
+    <EmptyState IconName="tag"
+                Title="@EmptyTitle"
+                Text="Adjust filters or add a new seasonal rate period.">
+        <Action>
+            <a class="btn-lime" href="@ModalUrl("create")">
+                <Icon Name="plus" Size="16" />
+                <span>Add seasonal rate</span>
+            </a>
+        </Action>
+    </EmptyState>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Room type</th>
+                    <th scope="col">Dates</th>
+                    <th scope="col">Rate change</th>
+                    <th scope="col">Example (weekday)</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="actions-col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var sr in FilteredItems)
+                {
+                    var pct = (int)Math.Round((sr.RateMultiplier - 1m) * 100m);
+                    var isDiscount = sr.RateMultiplier < 1m;
+                    var badgeLabel = isDiscount ? $"−{Math.Abs(pct)}%" : $"+{pct}%";
+                    var badgeClass = isDiscount ? "rate-badge rate-badge-discount" : "rate-badge rate-badge-increase";
+                    var adjustedWeekday = Math.Round(sr.BaseWeekDayRate * sr.RateMultiplier, 2, MidpointRounding.AwayFromZero);
+
+                    <tr>
+                        <td><strong>@sr.Name</strong></td>
+                        <td>@sr.RoomTypeName</td>
+                        <td>
+                            <span>@Format.Date(sr.StartDate) – @Format.Date(sr.EndDate)</span>
+                            <span class="table-sub">@sr.Nights night(s)</span>
+                        </td>
+                        <td><span class="@badgeClass">@badgeLabel</span></td>
+                        <td style="font-variant-numeric: tabular-nums;">@Format.Money(sr.BaseWeekDayRate) → <strong>@Format.Money(adjustedWeekday)</strong></td>
+                        <td><StatusBadge Status="@sr.Status" /></td>
+                        <td class="actions-col">
+                            <div style="display: inline-flex; align-items: center; gap: 6px;">
+                                <a class="btn-outline btn-sm" href="@ModalUrl("edit", sr.SeasonalRateId)">Edit</a>
+                                <a class="btn-ghost-danger btn-sm" href="@ModalUrl("delete", sr.SeasonalRateId)">Delete</a>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (IsCreateOrEdit)
+{
+    var isEdit = Modal == "edit";
+    var editId = Id ?? Form.EditId;
+
+    <Modal Title="@(isEdit ? "Edit seasonal rate" : "Add seasonal rate")"
+           Description="Set date range and percentage increase or discount over base rates."
+           CloseHref="@ListUrl()">
+        <ChildContent>
+            @if (_roomTypes.Count == 0)
+            {
+                <EmptyState IconName="layers"
+                            Title="No room types yet"
+                            Text="Create a room type before adding seasonal rates.">
+                    <Action>
+                        <a class="btn-lime" href="/admin/room-types?modal=create">Add room type</a>
+                    </Action>
+                </EmptyState>
+            }
+            else
+            {
+                @if (!string.IsNullOrEmpty(_modalError))
+                {
+                    <div class="alert" role="alert">@_modalError</div>
+                }
+
+                <EditForm id="seasonal-rate-form"
+                          Model="Form"
+                          FormName="seasonal-rate-form"
+                          method="post"
+                          OnValidSubmit="HandleSave">
+                    <DataAnnotationsValidator />
+                    <input type="hidden" name="Form.EditId" value="@(isEdit ? editId : 0)" />
+
+                    <div class="field">
+                        <label for="sr-name">Season name</label>
+                        <InputText id="sr-name"
+                                   @bind-Value="Form.Name"
+                                   class="input"
+                                   maxlength="80"
+                                   placeholder="Holiday Peak Season"
+                                   autofocus />
+                        <ValidationMessage For="() => Form.Name" class="field-error" />
+                    </div>
+
+                    @if (isEdit)
+                    {
+                        <div class="field" style="margin-top: 14px;">
+                            <label for="sr-rt-single">Room type</label>
+                            <select id="sr-rt-single" name="Form.RoomTypeId" class="input">
+                                @foreach (var rt in _roomTypes)
+                                {
+                                    <option value="@rt.RoomTypeId"
+                                            selected="@(Form.RoomTypeId == rt.RoomTypeId)"
+                                            data-rt-name="@rt.Name"
+                                            data-weekday="@rt.BaseWeekDayRate.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                            data-weekend="@rt.BaseWeekEndRate.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                                        @rt.Name
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="field" style="margin-top: 14px;">
+                            <div class="check-list-head">
+                                <label>Apply to room types</label>
+                                <label class="subtext" style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer;">
+                                    <input id="sr-select-all" type="checkbox" />
+                                    <span>Select all</span>
+                                </label>
+                            </div>
+                            <div class="check-list">
+                                @foreach (var rt in _roomTypes)
+                                {
+                                    var isChecked = Form.SelectedRoomTypeIds.Contains(rt.RoomTypeId);
+                                    <label class="check-item">
+                                        <input type="checkbox"
+                                               name="Form.SelectedRoomTypeIds"
+                                               value="@rt.RoomTypeId"
+                                               checked="@isChecked"
+                                               data-rt-name="@rt.Name"
+                                               data-weekday="@rt.BaseWeekDayRate.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                               data-weekend="@rt.BaseWeekEndRate.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                                        <span>@rt.Name</span>
+                                    </label>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <div class="modal-grid-2" style="margin-top: 14px;">
+                        <div class="field">
+                            <label for="sr-start">Start date</label>
+                            <input id="sr-start" name="Form.StartDate" type="date" class="input" value="@Form.StartDate" />
+                        </div>
+                        <div class="field">
+                            <label for="sr-end">End date</label>
+                            <input id="sr-end" name="Form.EndDate" type="date" class="input" value="@Form.EndDate" />
+                        </div>
+                    </div>
+                    <div id="sr-date-info" class="subtext" style="font-size: 12px; margin-top: 6px;">@InitialDateSummary</div>
+
+                    <div class="modal-grid-2" style="margin-top: 14px; align-items: end;">
+                        <div class="field">
+                            <label>Rate change</label>
+                            <div class="segmented" role="radiogroup" aria-label="Rate change direction">
+                                <label class="segmented-option">
+                                    <input type="radio"
+                                           name="Form.Direction"
+                                           value="increase"
+                                           checked="@(Form.Direction != "discount")" />
+                                    <span>Increase</span>
+                                </label>
+                                <label class="segmented-option">
+                                    <input type="radio"
+                                           name="Form.Direction"
+                                           value="discount"
+                                           checked="@(Form.Direction == "discount")" />
+                                    <span>Discount</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <label for="sr-pct">Percentage (%)</label>
+                            <input id="sr-pct"
+                                   name="Form.Percentage"
+                                   type="number"
+                                   min="1"
+                                   max="@(Form.Direction == "discount" ? 90 : 400)"
+                                   step="1"
+                                   class="input"
+                                   value="@Form.Percentage" />
+                        </div>
+                    </div>
+
+                    <div class="price-preview-box" style="margin-top: 16px;">
+                        <div class="price-preview-title">Price preview</div>
+                        <div id="sr-preview-list" class="price-preview-list">
+                            @foreach (var rt in PreviewRoomTypes)
+                            {
+                                var mult = ComputeMultiplier(Form.Direction, Form.Percentage);
+                                var newW = Math.Round(rt.BaseWeekDayRate * mult, 2, MidpointRounding.AwayFromZero);
+                                var newE = Math.Round(rt.BaseWeekEndRate * mult, 2, MidpointRounding.AwayFromZero);
+                                <div class="price-preview-row">
+                                    <strong>@rt.Name</strong>
+                                    <span>Weekday @Format.Money(rt.BaseWeekDayRate) → @Format.Money(newW) · Weekend @Format.Money(rt.BaseWeekEndRate) → @Format.Money(newE)</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </EditForm>
+            }
+        </ChildContent>
+        <Footer>
+            @if (_roomTypes.Count == 0)
+            {
+                <a class="btn-outline" href="@ListUrl()">Close</a>
+            }
+            else
+            {
+                <a class="btn-outline" href="@ListUrl()">Cancel</a>
+                <button type="submit" form="seasonal-rate-form" class="btn-lime">
+                    @(isEdit ? "Save changes" : "Add seasonal rate")
+                </button>
+            }
+        </Footer>
+    </Modal>
+}
+else if (Modal == "delete" && Id.HasValue)
+{
+    var target = _allItems.FirstOrDefault(x => x.SeasonalRateId == Id.Value);
+    <Modal Title="Delete seasonal rate" CloseHref="@ListUrl()" Size="sm">
+        <ChildContent>
+            @if (target is null)
+            {
+                <div class="alert" role="alert">Seasonal rate not found.</div>
+            }
+            else
+            {
+                <p>Delete <strong>'@target.Name'</strong> for <strong>@target.RoomTypeName</strong>? Existing reservations keep their saved totals.</p>
+                <EditForm id="seasonal-rate-delete"
+                          Model="DeleteForm"
+                          FormName="seasonal-rate-delete"
+                          method="post"
+                          OnValidSubmit="HandleDelete">
+                    <input type="hidden" name="DeleteForm.SeasonalRateId" value="@target.SeasonalRateId" />
+                </EditForm>
+            }
+        </ChildContent>
+        <Footer>
+            @if (target is null)
+            {
+                <a class="btn-outline" href="@ListUrl()">Close</a>
+            }
+            else
+            {
+                <a class="btn-outline" href="@ListUrl()">Cancel</a>
+                <button type="submit" form="seasonal-rate-delete" class="btn-danger">Delete</button>
+            }
+        </Footer>
+    </Modal>
+}
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    [SupplyParameterFromQuery(Name = "status")] public string? StatusFilter { get; set; }
+    [SupplyParameterFromQuery(Name = "type")] public long? RoomTypeId { get; set; }
+    [SupplyParameterFromQuery(Name = "modal")] public string? Modal { get; set; }
+    [SupplyParameterFromQuery(Name = "id")] public long? Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "seasonal-rate-form")] public SeasonalRateFormModel Form { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "seasonal-rate-delete")] public DeleteFormModel DeleteForm { get; set; } = new();
+
+    private IReadOnlyList<SeasonalRateListItem> _allItems = [];
+    private IReadOnlyList<RoomType> _roomTypes = [];
+    private string? _loadError;
+    private string? _modalError;
+
+    private string ActiveStatus => string.IsNullOrWhiteSpace(StatusFilter) ? "current" : StatusFilter.ToLowerInvariant();
+    private bool IsCreateOrEdit => Modal is "create" or "edit";
+    private bool IsPost => HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+
+    private IReadOnlyList<SeasonalRateListItem> FilteredItems => ActiveStatus switch
+    {
+        "all" => _allItems,
+        "active" => _allItems.Where(x => x.Status == SeasonStatus.Active).ToList(),
+        "upcoming" => _allItems.Where(x => x.Status == SeasonStatus.Upcoming).ToList(),
+        "expired" => _allItems.Where(x => x.Status == SeasonStatus.Expired).ToList(),
+        _ => _allItems.Where(x => x.Status is SeasonStatus.Active or SeasonStatus.Upcoming).ToList()
+    };
+
+    private string EmptyTitle => ActiveStatus switch
+    {
+        "active" => "No active seasons",
+        "upcoming" => "No upcoming seasons",
+        "expired" => "No expired seasons",
+        "all" => "No seasonal rates",
+        _ => "No current seasons"
+    };
+
+    private string InitialDateSummary
+    {
+        get
+        {
+            if (!DateOnly.TryParse(Form.StartDate, out var s) || !DateOnly.TryParse(Form.EndDate, out var e) || e < s)
+                return "";
+            int nights = e.DayNumber - s.DayNumber + 1;
+            return $"{nights} night(s) · ends on a {e.DayOfWeek}";
+        }
+    }
+
+    private IReadOnlyList<RoomType> PreviewRoomTypes
+    {
+        get
+        {
+            if (Modal == "edit")
+            {
+                var rt = _roomTypes.FirstOrDefault(x => x.RoomTypeId == Form.RoomTypeId) ?? _roomTypes.FirstOrDefault();
+                return rt is null ? [] : [rt];
+            }
+            var selected = _roomTypes.Where(x => Form.SelectedRoomTypeIds.Contains(x.RoomTypeId)).ToList();
+            return selected;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var itemsTask = SeasonalRateSvc.GetAllAsync(RoomTypeId);
+        var typesTask = RoomTypeSvc.GetAllAsync();
+        await Task.WhenAll(itemsTask, typesTask);
+
+        if (!itemsTask.Result.Success)
+        {
+            _loadError = itemsTask.Result.Error;
+            return;
+        }
+
+        _allItems = itemsTask.Result.Value!;
+        if (typesTask.Result.Success && typesTask.Result.Value is not null)
+            _roomTypes = typesTask.Result.Value;
+
+        if (!IsPost)
+        {
+            if (Modal == "edit" && Id.HasValue)
+            {
+                var itemResult = await SeasonalRateSvc.GetByIdAsync(Id.Value);
+                if (!itemResult.Success || itemResult.Value is null)
+                {
+                    _modalError = itemResult.Error ?? "Seasonal rate not found.";
+                    return;
+                }
+
+                var sr = itemResult.Value;
+                Form.EditId = sr.SeasonalRateId;
+                Form.Name = sr.Name;
+                Form.RoomTypeId = sr.RoomTypeId;
+                Form.StartDate = Format.DateIso(sr.StartDate);
+                Form.EndDate = Format.DateIso(sr.EndDate);
+                if (sr.RateMultiplier < 1m)
+                {
+                    Form.Direction = "discount";
+                    Form.Percentage = (int)Math.Round((1m - sr.RateMultiplier) * 100m);
+                }
+                else
+                {
+                    Form.Direction = "increase";
+                    Form.Percentage = (int)Math.Round((sr.RateMultiplier - 1m) * 100m);
+                }
+            }
+            else if (Modal == "create")
+            {
+                if (string.IsNullOrWhiteSpace(Form.StartDate)) Form.StartDate = Format.DateIso(Today);
+                if (string.IsNullOrWhiteSpace(Form.EndDate)) Form.EndDate = Format.DateIso(Today.AddDays(14));
+                if (Form.Percentage <= 0) Form.Percentage = 25;
+                if (RoomTypeId.HasValue && Form.SelectedRoomTypeIds.Count == 0)
+                    Form.SelectedRoomTypeIds = [RoomTypeId.Value];
+            }
+        }
+    }
+
+    private async Task HandleSave()
+    {
+        var editId = Id ?? Form.EditId;
+        var isEdit = Modal == "edit" && editId > 0;
+
+        if (!DateOnly.TryParse(Form.StartDate, out var startDate) || !DateOnly.TryParse(Form.EndDate, out var endDate))
+        {
+            _modalError = "Please enter valid start and end dates.";
+            return;
+        }
+
+        decimal multiplier = ComputeMultiplier(Form.Direction, Form.Percentage);
+        var roomTypeIds = isEdit ? [Form.RoomTypeId] : Form.SelectedRoomTypeIds;
+
+        var request = new SaveSeasonalRateRequest(
+            Form.Name,
+            startDate,
+            endDate,
+            multiplier,
+            roomTypeIds);
+
+        if (isEdit)
+        {
+            var result = await SeasonalRateSvc.UpdateAsync(editId, request);
+            if (!result.Success)
+            {
+                _modalError = result.Error;
+                return;
+            }
+
+            if (HttpContext is not null)
+                FlashMessages.Set(HttpContext, "success", $"Changes to {Form.Name.Trim()} were saved.");
+
+            Nav.NavigateTo(ListUrl());
+        }
+        else
+        {
+            var result = await SeasonalRateSvc.CreateAsync(request);
+            if (!result.Success)
+            {
+                _modalError = result.Error;
+                return;
+            }
+
+            int count = result.Value!.Count;
+            if (HttpContext is not null)
+                FlashMessages.Set(HttpContext, "success", $"{Form.Name.Trim()} was added for {count} room type(s).");
+
+            Nav.NavigateTo(ListUrl());
+        }
+    }
+
+    private async Task HandleDelete()
+    {
+        var targetId = DeleteForm.SeasonalRateId > 0 ? DeleteForm.SeasonalRateId : (Id ?? 0);
+        var existingName = _allItems.FirstOrDefault(x => x.SeasonalRateId == targetId)?.Name ?? "Seasonal rate";
+
+        var result = await SeasonalRateSvc.DeleteAsync(targetId);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", $"{existingName} was deleted.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Couldn't delete seasonal rate.");
+        }
+
+        Nav.NavigateTo(ListUrl());
+    }
+
+    private static decimal ComputeMultiplier(string? direction, int percentage)
+    {
+        decimal pct = Math.Max(0, percentage) / 100m;
+        decimal mult = string.Equals(direction, "discount", StringComparison.OrdinalIgnoreCase)
+            ? 1m - pct
+            : 1m + pct;
+        return Math.Round(mult, 2, MidpointRounding.AwayFromZero);
+    }
+
+    private string StatusUrl(string status) => BuildUrl(status, RoomTypeId, null, null);
+    private string ListUrl() => BuildUrl(ActiveStatus, RoomTypeId, null, null);
+    private string ModalUrl(string modal, long? id = null) => BuildUrl(ActiveStatus, RoomTypeId, modal, id);
+
+    private static string BuildUrl(string status, long? type, string? modal, long? id)
+    {
+        var qs = new List<string> { $"status={Uri.EscapeDataString(status)}" };
+        if (type.HasValue) qs.Add($"type={type.Value}");
+        if (!string.IsNullOrWhiteSpace(modal)) qs.Add($"modal={Uri.EscapeDataString(modal)}");
+        if (id.HasValue) qs.Add($"id={id.Value}");
+        return $"/admin/seasonal-rates?{string.Join("&", qs)}";
+    }
+
+    public sealed class SeasonalRateFormModel
+    {
+        public long EditId { get; set; }
+
+        [Required(ErrorMessage = "Season name is required.")]
+        [StringLength(80, MinimumLength = 2, ErrorMessage = "Name must be 2–80 characters.")]
+        public string Name { get; set; } = "";
+
+        public long RoomTypeId { get; set; }
+        public List<long> SelectedRoomTypeIds { get; set; } = [];
+        public string StartDate { get; set; } = "";
+        public string EndDate { get; set; } = "";
+        public string Direction { get; set; } = "increase";
+        public int Percentage { get; set; } = 25;
+    }
+
+    public sealed class DeleteFormModel
+    {
+        public long SeasonalRateId { get; set; }
+    }
+}

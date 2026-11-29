@@ -14,6 +14,16 @@ namespace db1.Entities.Dto
         short FloorNumber,
         string Status);
 
+    public record SaveRoomRequest(
+        long RoomTypeId,
+        string RoomNumber,
+        int FloorNumber,
+        string Status);
+
+    public record AddRoomImageRequest(
+        long RoomId,
+        string ImagePath);
+
     public record RoomListItem(
         long RoomId,
         long RoomTypeId,
@@ -24,5 +34,12 @@ namespace db1.Entities.Dto
         decimal BaseWeekDayRate,
         decimal BaseWeekEndRate,
         byte MaxOccupancy,
-        string? PrimaryImagePath);
+        string? PrimaryImagePath,
+        int ImageCount = 0,
+        int ReservationCount = 0);
+
+    public record RoomDetails(
+        Room Room,
+        string RoomTypeName,
+        List<RoomImage> Images);
 }

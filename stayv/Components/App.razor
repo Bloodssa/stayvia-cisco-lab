@@ -28,6 +28,11 @@
     <link rel="stylesheet" href="@Assets["css/home.css"]" />
     <link rel="stylesheet" href="@Assets["css/footer.css"]" />
     <link rel="stylesheet" href="@Assets["css/rooms.css"]" />
+    <link rel="stylesheet" href="@Assets["css/modal.css"]" />
+    <link rel="stylesheet" href="@Assets["css/toast.css"]" />
+    <link rel="stylesheet" href="@Assets["css/uploads.css"]" />
+    <link rel="stylesheet" href="@Assets["css/room-form.css"]" />
+    <link rel="stylesheet" href="@Assets["css/segmented.css"]" />
     <link rel="stylesheet" href="@Assets["css/blazor.css"]" />
     <link rel="stylesheet" href="@Assets["stayv.styles.css"]" />
     <ImportMap />
@@ -38,9 +43,17 @@
 <body>
     <Routes />
     <script src="_framework/blazor.web.js"></script>
+    <script src="js/image-preview.js"></script>
+    <script src="js/seasonal-rate-preview.js"></script>
     <script>
             Blazor.addEventListener('enhancedload', () => {
                 document.querySelectorAll('.nav-toggle').forEach(t => t.checked = false);
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    const backdrop = document.querySelector('.modal-backdrop');
+                    if (backdrop) backdrop.click();
+                }
             });
     </script>
 </body>

@@ -41,6 +41,29 @@ namespace db1.Repositories.Implementation
             return list;
         }
 
+        public async Task<RoomImage?> GetByIdAsync(long imageId)
+        {
+            string sql = $"SELECT {SelectCols} FROM room_images WHERE room_image_id = @imageId;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@imageId", SqlDbType.BigInt).Value = imageId;
+
+            await using var reader = await cmd.ExecuteReaderAsync();
+            return await reader.ReadAsync() ? Map(reader) : null;
+        }
+
+        public async Task<int> CountByRoomAsync(long roomId)
+        {
+            const string sql = "SELECT COUNT(*) FROM room_images WHERE room_id = @roomId;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@roomId", SqlDbType.BigInt).Value = roomId;
+
+            return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        }
+
         public async Task<long> AddAsync(long roomId, string imagePath, bool isPrimary)
         {
             const string sql = @"

@@ -20,6 +20,7 @@ namespace stayv.Extensions
                 ?? throw new InvalidOperationException("Missing RoomImages:Folder in appsettings.json.");
 
             // infrastructure
+            services.AddSingleton(TimeProvider.System);
             services.AddSingleton<ISqlConnectionFactory>(new SqlConnectionFactory(connectionString));
             services.AddSingleton<IPasswordHasher, PasswordHasher>();
             services.AddSingleton<IRoomImageStorage>(new RoomImageStorage(imageFolder));
@@ -30,17 +31,23 @@ namespace stayv.Extensions
 
             // repositories
             services.AddTransient<IUserRepository, UserRepository>();
-            services.AddTransient<IRoomTypeRepository, RoomTypeRepository>();
-            services.AddTransient<IRoomImageRepository, RoomImageRepository>();
-            services.AddTransient<IRoomRepository, RoomRepository>();
+            services.AddScoped<IRoomTypeRepository, RoomTypeRepository>();
+            services.AddScoped<IRoomImageRepository, RoomImageRepository>();
+            services.AddScoped<IRoomRepository, RoomRepository>();
+            services.AddScoped<ISeasonalRateRepository, SeasonalRateRepository>();
+            services.AddScoped<IHotelServiceRepository, HotelServiceRepository>();
             services.AddTransient<IServiceCatalogRepository, ServiceCatalogRepository>();
             services.AddTransient<IReservationRepository, ReservationRepository>();
             services.AddTransient<IPaymentRepository, PaymentRepository>();
 
             // services
             services.AddTransient<IAuthService, AuthService>();
-            services.AddTransient<IRoomTypeService, RoomTypeService>();
-            services.AddTransient<IRoomService, RoomService>();
+            services.AddScoped<IRoomTypeService, RoomTypeService>();
+            services.AddScoped<IRoomService, RoomService>();
+            services.AddScoped<ISeasonalRateService, SeasonalRateService>();
+            services.AddScoped<IHotelServiceService, HotelServiceService>();
+            services.AddScoped<IPricingService, PricingService>();
+            services.AddScoped<stayv.Services.RoomImageStorage>();
             services.AddTransient<IReservationService, ReservationService>();
             services.AddTransient<IPaymentService, PaymentService>();
             services.AddTransient<IServiceCatalogService, ServiceCatalogService>();

@@ -1,6 +1,7 @@
 using System.Data;
 using db1.Data;
 using db1.Entities;
+using db1.Entities.Dto;
 using db1.Repositories.Interfaces;
 using Microsoft.Data.SqlClient;
 
@@ -32,6 +33,40 @@ namespace db1.Repositories.Implementation
             return list;
         }
 
+        public async Task<IReadOnlyList<RoomTypeListItem>> GetAllWithCountsAsync()
+        {
+            const string sql = @"
+                SELECT
+                    rt.room_type_id,
+                    rt.[name],
+                    rt.base_week_day_rate,
+                    rt.base_week_end_rate,
+                    rt.max_occupancy,
+                    (SELECT COUNT(*) FROM rooms r WHERE r.room_type_id = rt.room_type_id) AS room_count,
+                    (SELECT COUNT(*) FROM seasonal_rates s WHERE s.room_type_id = rt.room_type_id) AS seasonal_rate_count
+                FROM room_types rt
+                ORDER BY rt.[name] ASC;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            await using var reader = await cmd.ExecuteReaderAsync();
+
+            var list = new List<RoomTypeListItem>();
+            while (await reader.ReadAsync())
+            {
+                list.Add(new RoomTypeListItem(
+                    RoomTypeId: reader.GetInt64(0),
+                    Name: reader.GetString(1),
+                    BaseWeekDayRate: reader.GetDecimal(2),
+                    BaseWeekEndRate: reader.GetDecimal(3),
+                    MaxOccupancy: reader.GetByte(4),
+                    RoomCount: reader.GetInt32(5),
+                    SeasonalRateCount: reader.GetInt32(6)));
+            }
+
+            return list;
+        }
+
         public async Task<RoomType?> GetByIdAsync(long id)
         {
             string sql = $"SELECT {SelectCols} FROM room_types WHERE room_type_id = @id;";
@@ -42,6 +77,46 @@ namespace db1.Repositories.Implementation
 
             await using var reader = await cmd.ExecuteReaderAsync();
             return await reader.ReadAsync() ? Map(reader) : null;
+        }
+
+        public async Task<bool> NameExistsAsync(string name, long? excludeId = null)
+        {
+            string sql = excludeId.HasValue
+                ? "SELECT COUNT(1) FROM room_types WHERE LOWER([name]) = LOWER(@name) AND room_type_id <> @excludeId;"
+                : "SELECT COUNT(1) FROM room_types WHERE LOWER([name]) = LOWER(@name);";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@name", SqlDbType.NVarChar, 60).Value = name;
+
+            if (excludeId.HasValue)
+            {
+                cmd.Parameters.Add("@excludeId", SqlDbType.BigInt).Value = excludeId.Value;
+            }
+
+            return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+        }
+
+        public async Task<int> CountRoomsAsync(long roomTypeId)
+        {
+            const string sql = "SELECT COUNT(*) FROM rooms WHERE room_type_id = @id;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@id", SqlDbType.BigInt).Value = roomTypeId;
+
+            return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        }
+
+        public async Task<int> CountSeasonalRatesAsync(long roomTypeId)
+        {
+            const string sql = "SELECT COUNT(*) FROM seasonal_rates WHERE room_type_id = @id;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@id", SqlDbType.BigInt).Value = roomTypeId;
+
+            return Convert.ToInt32(await cmd.ExecuteScalarAsync());
         }
 
         public async Task<long> CreateAsync(RoomType roomType)
@@ -66,7 +141,7 @@ namespace db1.Repositories.Implementation
             pWeekend.Scale = 2;
             pWeekend.Value = roomType.BaseWeekEndRate;
 
-            cmd.Parameters.Add("@maxOccupancy", SqlDbType.TinyInt).Value = roomType.MaxOccupancy;
+            cmd.Parameters.Add("@maxOccupancy", SqlDbType.TinyInt).Value = Convert.ToByte(roomType.MaxOccupancy);
 
             return Convert.ToInt64(await cmd.ExecuteScalarAsync());
         }
@@ -97,7 +172,7 @@ namespace db1.Repositories.Implementation
             pWeekend.Scale = 2;
             pWeekend.Value = roomType.BaseWeekEndRate;
 
-            cmd.Parameters.Add("@maxOccupancy", SqlDbType.TinyInt).Value = roomType.MaxOccupancy;
+            cmd.Parameters.Add("@maxOccupancy", SqlDbType.TinyInt).Value = Convert.ToByte(roomType.MaxOccupancy);
 
             int affected = await cmd.ExecuteNonQueryAsync();
             return affected > 0;
@@ -115,24 +190,6 @@ namespace db1.Repositories.Implementation
             return affected > 0;
         }
 
-        public async Task<bool> NameExistsAsync(string name, long? excludeId = null)
-        {
-            string sql = excludeId.HasValue
-                ? "SELECT COUNT(1) FROM room_types WHERE [name] = @name AND room_type_id <> @excludeId;"
-                : "SELECT COUNT(1) FROM room_types WHERE [name] = @name;";
-
-            await using var conn = await _factory.CreateAndOpenAsync();
-            await using var cmd = new SqlCommand(sql, conn);
-            cmd.Parameters.Add("@name", SqlDbType.NVarChar, 60).Value = name;
-
-            if (excludeId.HasValue)
-            {
-                cmd.Parameters.Add("@excludeId", SqlDbType.BigInt).Value = excludeId.Value;
-            }
-
-            return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
-        }
-
         private static RoomType Map(SqlDataReader r) => new()
         {
             RoomTypeId = r.GetInt64(0),
@@ -143,4 +200,3 @@ namespace db1.Repositories.Implementation
         };
     }
 }
-

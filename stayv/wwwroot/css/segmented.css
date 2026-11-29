@@ -1,0 +1,174 @@
+/* Segmented toggle, rate-change badges, input prefix & seasonal rate preview */
+.segmented {
+    display: inline-grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 3px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    gap: 2px;
+}
+
+.segmented-option {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--radius-pill);
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+    cursor: pointer;
+    user-select: none;
+}
+
+.segmented-option input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+.segmented-option:has(input:checked) {
+    background: var(--color-ink-green);
+    color: var(--color-on-dark);
+}
+
+.segmented-option:has(input:focus-visible) {
+    outline: 2px solid var(--color-focus-border);
+    outline-offset: 1px;
+}
+
+.rate-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border);
+    font-size: 12px;
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.rate-badge-increase {
+    background: var(--color-rate-increase-bg);
+    color: var(--color-rate-increase);
+    border-color: var(--color-rate-increase-border);
+}
+
+.rate-badge-discount {
+    background: var(--color-rate-discount-bg);
+    color: var(--color-rate-discount);
+    border-color: var(--color-rate-discount-border);
+}
+
+.input-prefix-group {
+    display: flex;
+    align-items: center;
+    height: var(--control-height);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-background);
+    overflow: hidden;
+}
+
+.input-prefix-group:focus-within {
+    border-color: var(--color-focus-border);
+    box-shadow: 0 0 0 3px var(--color-focus);
+}
+
+.input-prefix-addon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 0 12px;
+    background: var(--color-surface);
+    border-right: 1px solid var(--color-border);
+    color: var(--color-muted);
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+}
+
+.input-prefix-group .input {
+    border: none;
+    height: 100%;
+    box-shadow: none;
+}
+
+.input-prefix-group .input:focus,
+.input-prefix-group .input:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
+.check-list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.check-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.check-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-background);
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+}
+
+.check-item input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--color-ink-green);
+}
+
+.price-preview-box {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    padding: 12px;
+}
+
+.price-preview-title {
+    font-size: 13px;
+    font-weight: var(--weight-bold);
+    margin-bottom: 8px;
+}
+
+.price-preview-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+.price-preview-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+    .check-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+

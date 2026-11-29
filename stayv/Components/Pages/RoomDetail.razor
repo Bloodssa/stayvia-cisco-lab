@@ -5,8 +5,9 @@
 @using db1.Services.Interfaces
 @inject IRoomService RoomSvc
 @inject IRoomTypeService RoomTypeSvc
-@inject IReservationService ReservationSvc
+@inject IPricingService PricingSvc
 @inject IRoomImageStorage ImageStorage
+@inject IWebHostEnvironment Env
 
 <PageTitle>Room @room?.RoomNumber · @HotelInfo.Name</PageTitle>
 
@@ -42,6 +43,31 @@ else
             <strong>@Format.Money(total)</strong>
             <span class="subtext">for @nights night(s), @Format.Date(ParsedCheckIn!.Value) – @Format.Date(ParsedCheckOut!.Value)</span>
         </p>
+
+        @if (quoteNights.Count > 0)
+        {
+            <div class="table-wrap" style="margin: 12px 0;">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Night</th>
+                            <th scope="col">Rate type</th>
+                            <th scope="col" class="num">Rate</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var n in quoteNights)
+                        {
+                            <tr>
+                                <td>@Format.Date(n.Date)</td>
+                                <td>@n.Kind</td>
+                                <td class="num">@Format.Money(n.Rate)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     }
 
     @* TODO: booking button once the guest reservation flow is wired *@
@@ -58,6 +84,7 @@ else
     private Room? room;
     private RoomType? roomType;
     private List<string> imageUrls = new();
+    private IReadOnlyList<NightlyQuote> quoteNights = [];
     private decimal total;
     private int nights;
     private string? error;
@@ -101,15 +128,13 @@ else
 
         if (HasValidDates)
         {
-            var checkIn = ParsedCheckIn!.Value.ToDateTime(TimeOnly.MinValue);
-            var checkOut = ParsedCheckOut!.Value.ToDateTime(TimeOnly.MinValue);
-            var pricing = await ReservationSvc.ComputePricingAsync(
-                RoomId, checkIn, checkOut, Array.Empty<ReservationServiceLine>());
+            var pricing = await PricingSvc.QuoteAsync(room.RoomTypeId, ParsedCheckIn!.Value, ParsedCheckOut!.Value);
 
             if (pricing.Success && pricing.Value is { } p)
             {
-                total = p.RoomTotal;
-                nights = p.NightlyBreakdown.Count;
+                total = p.RoomSubtotal;
+                nights = p.Nights.Count;
+                quoteNights = p.Nights;
             }
         }
     }
@@ -120,12 +145,19 @@ else
     private string? ImageSrc(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
+
+        var clean = path.Replace('\\', '/').TrimStart('/');
+        if (clean.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase))
+        {
+            var wwwrootPath = Path.Combine(Env.WebRootPath, clean.Replace('/', Path.DirectorySeparatorChar));
+            return File.Exists(wwwrootPath) ? $"/{clean}" : null;
+        }
+
         try { if (!File.Exists(ImageStorage.GetFullPath(path))) return null; }
         catch { return null; }
 
         var url = string.Join("/",
-            path.Replace('\\', '/')
-                .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            clean.Split('/', StringSplitOptions.RemoveEmptyEntries)
                 .Select(Uri.EscapeDataString));
         return $"/room-images/{url}";
     }

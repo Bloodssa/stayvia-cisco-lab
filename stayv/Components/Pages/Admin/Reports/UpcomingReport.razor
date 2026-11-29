@@ -1,5 +1,8 @@
 @page "/admin/reports/upcoming"
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
 @inject MockStore Store
+@inject IRoomService RoomSvc
 
 <PageTitle>Upcoming check-ins &amp; check-outs · Stayvia</PageTitle>
 
@@ -55,11 +58,11 @@
             @foreach (var r in Upcoming)
             {
                 var guest = Store.GetUser(r.user_id);
-                var room = Store.GetRoom(r.room_id);
+                var room = _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id);
                 <tr>
                     <td><strong>#@r.reservation_id</strong></td>
                     <td>@(guest?.full_name ?? "Guest")</td>
-                    <td>Room @(room?.room_number ?? "—")</td>
+                    <td>Room @(room?.RoomNumber ?? "—")</td>
                     <td>@Format.Date(r.check_in_date)</td>
                     <td>@Format.Date(r.check_out_date)</td>
                     <td><StatusBadge Status="@r.status" /></td>
@@ -73,6 +76,17 @@
     [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
     [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
     [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
+
+    private IReadOnlyList<RoomListItem> _rooms = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await RoomSvc.GetAllAsync();
+        if (result.Success && result.Value is not null)
+        {
+            _rooms = result.Value;
+        }
+    }
 
     private DateOnly FromDate => DateOnly.TryParse(From, out var d) ? d : Store.Today;
     private DateOnly ToDate => DateOnly.TryParse(To, out var d) ? d : Store.Today.AddDays(7);

@@ -1,6 +1,16 @@
 ﻿@page "/"
 @layout PublicLayout
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Helpers
+@using db1.Services.Interfaces
 @inject MockStore Store
+@inject IRoomTypeService RoomTypeSvc
+@inject IRoomService RoomSvc
+@inject ISeasonalRateService SeasonalRateSvc
+@inject IHotelServiceService ServiceSvc
+@inject IPricingService PricingSvc
+@inject TimeProvider Clock
 @inject IWebHostEnvironment Env
 
 <PageTitle>@HotelInfo.Name · @HotelInfo.Address</PageTitle>
@@ -69,9 +79,9 @@
                 <label for="home-type">Room type</label>
                 <select id="home-type" name="type" class="input">
                     <option value="">All room types</option>
-                    @foreach (var rt in Store.RoomTypes)
+                    @foreach (var rt in _roomTypes)
                     {
-                        <option value="@rt.room_type_id">@rt.name</option>
+                        <option value="@rt.RoomTypeId">@rt.Name</option>
                     }
                 </select>
             </div>
@@ -82,11 +92,11 @@
     <div class="home-search-chips">
         <ChipGroup Label="Browse by room type">
             <FilterChip Text="All rooms" IconName="grid" Href="/rooms" Active="false" />
-            @foreach (var rt in Store.RoomTypes)
+            @foreach (var rt in _roomTypes)
             {
-                <FilterChip Text="@rt.name"
-                            IconName="@IconForRoomType(rt.name)"
-                            Href="@($"/rooms?type={rt.room_type_id}")"
+                <FilterChip Text="@rt.Name"
+                            IconName="@IconForRoomType(rt.Name)"
+                            Href="@($"/rooms?type={rt.RoomTypeId}")"
                             Active="false" />
             }
         </ChipGroup>
@@ -107,21 +117,21 @@
     </SectionHeader>
 
     <div class="feature-rail">
-        @foreach (var rt in Store.RoomTypes)
+        @foreach (var rt in _roomTypes)
         {
-            var repRoom = Store.Rooms.FirstOrDefault(r => r.room_type_id == rt.room_type_id);
-            var href = repRoom is not null ? $"/rooms/{repRoom.room_id}" : $"/rooms?type={rt.room_type_id}";
-            var lowest = Pricing.LowestCurrentRate(rt, Store.SeasonalRates, Store.Today);
+            var repRoom = _rooms.FirstOrDefault(r => r.RoomTypeId == rt.RoomTypeId);
+            var href = repRoom is not null ? $"/rooms/{repRoom.RoomId}" : $"/rooms?type={rt.RoomTypeId}";
+            var lowest = PricingSvc.LowestCurrentRate(rt, _activeSeasons, Today);
             var tag = FeaturedTag(rt);
-            var photo = repRoom is not null ? GetRoomPhoto(repRoom.room_id) : null;
+            var photo = repRoom is not null ? GetRoomPhoto(repRoom) : null;
 
             <RoomFeatureCard Href="@href"
-                             Title="@rt.name"
-                             Meta="@($"Up to {rt.max_occupancy} guest(s) · {HotelInfo.BedSummary(rt.name)}")"
+                             Title="@rt.Name"
+                             Meta="@($"Up to {rt.MaxOccupancy} guest(s) · {HotelInfo.BedSummary(rt.Name)}")"
                              PricePerNight="@lowest"
                              ImageUrl="@photo"
                              Tag="@tag"
-                             Amenities="@HotelInfo.RoomAmenities(rt.name)" />
+                             Amenities="@HotelInfo.RoomAmenities(rt.Name)" />
         }
     </div>
 </section>
@@ -141,10 +151,10 @@
                 </summary>
                 <div class="chip-menu">
                     <a class="@(!Type.HasValue ? "is-selected" : null)" href="@BrowseUrl(null, Guests, Price, Sort)">All room types</a>
-                    @foreach (var rt in Store.RoomTypes)
+                    @foreach (var rt in _roomTypes)
                     {
-                        var rtId = (int)rt.room_type_id;
-                        <a class="@(Type == rtId ? "is-selected" : null)" href="@BrowseUrl(rtId, Guests, Price, Sort)">@rt.name</a>
+                        var rtId = rt.RoomTypeId;
+                        <a class="@(Type == rtId ? "is-selected" : null)" href="@BrowseUrl(rtId, Guests, Price, Sort)">@rt.Name</a>
                     }
                 </div>
             </details>
@@ -218,18 +228,18 @@
         <div class="compact-room-grid">
             @foreach (var item in FilteredRooms.Take(6))
             {
-                <RoomListCard Href="@($"/rooms/{item.Room.room_id}")"
-                              Title="@item.RoomType.name"
-                              RoomNumber="@item.Room.room_number"
-                              Facts="@($"Up to {item.RoomType.max_occupancy} guest(s) · {HotelInfo.BedSummary(item.RoomType.name)} · Floor {item.Room.floor_number}")"
+                <RoomListCard Href="@($"/rooms/{item.Room.RoomId}")"
+                              Title="@item.RoomType.Name"
+                              RoomNumber="@item.Room.RoomNumber"
+                              Facts="@($"Up to {item.RoomType.MaxOccupancy} guest(s) · {HotelInfo.BedSummary(item.RoomType.Name)} · Floor {item.Room.FloorNumber}")"
                               CurrentPrice="@item.CurrentRate"
                               OriginalPrice="@item.OriginalRate"
-                              ImageUrl="@GetRoomPhoto(item.Room.room_id)" />
+                              ImageUrl="@GetRoomPhoto(item.Room)" />
             }
         </div>
 
         <div class="browse-more">
-            <a class="btn-outline" href="/rooms">Browse all rooms (@Store.Rooms.Count)</a>
+            <a class="btn-outline" href="/rooms">Browse all rooms (@_rooms.Count)</a>
         </div>
     }
 </section>
@@ -257,13 +267,13 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var rt in Store.RoomTypes)
+                    @foreach (var rt in _roomTypes)
                     {
                         <tr>
-                            <td><strong>@rt.name</strong></td>
-                            <td>@rt.max_occupancy</td>
-                            <td style="font-variant-numeric: tabular-nums;">@Format.Money(rt.base_week_day_rate)</td>
-                            <td style="font-variant-numeric: tabular-nums;">@Format.Money(rt.base_week_end_rate)</td>
+                            <td><strong>@rt.Name</strong></td>
+                            <td>@rt.MaxOccupancy</td>
+                            <td style="font-variant-numeric: tabular-nums;">@Format.Money(rt.BaseWeekDayRate)</td>
+                            <td style="font-variant-numeric: tabular-nums;">@Format.Money(rt.BaseWeekEndRate)</td>
                         </tr>
                     }
                 </tbody>
@@ -275,19 +285,18 @@
         <div class="offers-grid">
             @foreach (var s in VisibleSeasons)
             {
-                var rt = Store.GetRoomType(s.room_type_id);
+                var rt = GetRoomType(s.RoomTypeId);
                 if (rt is null) continue;
-                var status = Store.GetSeasonalStatus(s);
-                var checkInDate = s.start_date < Store.Today ? Store.Today : s.start_date;
-                var checkDatesHref = $"/rooms?checkIn={Format.DateIso(checkInDate)}&checkOut={Format.DateIso(checkInDate.AddDays(2))}&type={rt.room_type_id}";
+                var checkInDate = s.StartDate < Today ? Today : s.StartDate;
+                var checkDatesHref = $"/rooms?checkIn={Format.DateIso(checkInDate)}&checkOut={Format.DateIso(checkInDate.AddDays(2))}&type={rt.RoomTypeId}";
 
-                <OfferCard SeasonName="@s.name"
-                           RoomTypeName="@rt.name"
-                           Status="@status"
-                           StartDate="@s.start_date"
-                           EndDate="@s.end_date"
-                           RateMultiplier="@s.rate_multiplier"
-                           BaseWeekdayRate="@rt.base_week_day_rate"
+                <OfferCard SeasonName="@s.Name"
+                           RoomTypeName="@rt.Name"
+                           Status="@s.Status"
+                           StartDate="@s.StartDate"
+                           EndDate="@s.EndDate"
+                           RateMultiplier="@s.RateMultiplier"
+                           BaseWeekdayRate="@rt.BaseWeekDayRate"
                            CheckDatesHref="@checkDatesHref" />
             }
         </div>
@@ -316,14 +325,14 @@
         </div>
 
         <ul class="addons-list">
-            @foreach (var svc in Store.Services)
+            @foreach (var svc in _services)
             {
                 <li class="addons-row">
                     <span class="addons-name">
-                        <Icon Name="@IconForService(svc.name)" Size="16" />
-                        <span>@svc.name</span>
+                        <Icon Name="@IconForService(svc.Name)" Size="16" />
+                        <span>@svc.Name</span>
                     </span>
-                    <span class="addons-price">@Format.Money(svc.price)</span>
+                    <span class="addons-price">@Format.Money(svc.Price)</span>
                 </li>
             }
         </ul>
@@ -353,9 +362,9 @@
             <p>@HotelInfo.About</p>
 
             <div class="facts-row">
-                <FactItem Value="@Store.Rooms.Count.ToString()" Label="Guest rooms" />
+                <FactItem Value="@_rooms.Count.ToString()" Label="Guest rooms" />
                 <FactItem Value="@FloorCount.ToString()" Label="Floors" />
-                <FactItem Value="@Store.RoomTypes.Count.ToString()" Label="Room types" />
+                <FactItem Value="@_roomTypes.Count.ToString()" Label="Room types" />
                 <FactItem Value="@HotelInfo.YearOpened.ToString()" Label="Year opened" />
             </div>
         </div>
@@ -459,16 +468,48 @@
 </section>
 
 @code {
-    [SupplyParameterFromQuery(Name = "type")] public int? Type { get; set; }
+    [SupplyParameterFromQuery(Name = "type")] public long? Type { get; set; }
     [SupplyParameterFromQuery(Name = "guests")] public int? Guests { get; set; }
     [SupplyParameterFromQuery(Name = "price")] public string? Price { get; set; }
     [SupplyParameterFromQuery(Name = "sort")] public string? Sort { get; set; }
+
+    private IReadOnlyList<RoomType> _roomTypes = [];
+    private IReadOnlyList<RoomListItem> _rooms = [];
+    private IReadOnlyList<SeasonalRateListItem> _seasons = [];
+    private IReadOnlyList<SeasonalRate> _activeSeasons = [];
+    private IReadOnlyList<ServiceListItem> _services = [];
+
+    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var typesTask = RoomTypeSvc.GetAllAsync();
+        var roomsTask = RoomSvc.GetAllAsync();
+        var seasonsTask = SeasonalRateSvc.GetAllAsync();
+        var activeRangeTask = PricingSvc.GetActiveForRangeAsync(Today, Today.AddDays(7));
+        var servicesTask = ServiceSvc.GetAllAsync();
+
+        await Task.WhenAll(typesTask, roomsTask, seasonsTask, activeRangeTask, servicesTask);
+
+        if (typesTask.Result.Success && typesTask.Result.Value is not null)
+            _roomTypes = typesTask.Result.Value;
+        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
+            _rooms = roomsTask.Result.Value;
+        if (seasonsTask.Result.Success && seasonsTask.Result.Value is not null)
+            _seasons = seasonsTask.Result.Value;
+        if (activeRangeTask.Result.Success && activeRangeTask.Result.Value is not null)
+            _activeSeasons = activeRangeTask.Result.Value;
+        if (servicesTask.Result.Success && servicesTask.Result.Value is not null)
+            _services = servicesTask.Result.Value;
+    }
+
+    private RoomType? GetRoomType(long id) => _roomTypes.FirstOrDefault(rt => rt.RoomTypeId == id);
 
     private string SortValue => string.IsNullOrWhiteSpace(Sort) ? "recommended" : Sort!;
     private bool HasBrowseFilter => Type.HasValue || Guests.HasValue || !string.IsNullOrWhiteSpace(Price) || !string.IsNullOrWhiteSpace(Sort);
 
     private string? SelectedTypeName => Type.HasValue
-        ? Store.GetRoomType(Type.Value)?.name
+        ? GetRoomType(Type.Value)?.Name
         : null;
 
     private string PriceLabel => Price switch
@@ -479,27 +520,27 @@
         _ => "Price"
     };
 
-    private IReadOnlyList<(RoomRow Room, RoomTypeRow RoomType, decimal CurrentRate, decimal? OriginalRate)> FilteredRooms
+    private IReadOnlyList<(RoomListItem Room, RoomType RoomType, decimal CurrentRate, decimal? OriginalRate)> FilteredRooms
     {
         get
         {
-            var items = Store.Rooms
-                .Select(rm => (Room: rm, RoomType: Store.GetRoomType(rm.room_type_id)))
+            var items = _rooms
+                .Select(rm => (Room: rm, RoomType: GetRoomType(rm.RoomTypeId)))
                 .Where(x => x.RoomType is not null)
                 .Select(x =>
                 {
                     var rt = x.RoomType!;
-                    var (todayRate, _, _) = Pricing.NightlyRate(rt, Store.Today, Store.SeasonalRates);
-                    var baseToday = Pricing.IsWeekend(Store.Today) ? rt.base_week_end_rate : rt.base_week_day_rate;
+                    var (todayRate, _, _) = PricingSvc.NightlyRate(rt, Today, _activeSeasons);
+                    var baseToday = PricingSvc.IsWeekend(Today) ? rt.BaseWeekEndRate : rt.BaseWeekDayRate;
                     decimal? original = todayRate < baseToday ? baseToday : null;
                     return (x.Room, RoomType: rt, CurrentRate: todayRate, OriginalRate: original);
                 });
 
             if (Type.HasValue)
-                items = items.Where(x => x.RoomType.room_type_id == Type.Value);
+                items = items.Where(x => x.RoomType.RoomTypeId == Type.Value);
 
             if (Guests.HasValue)
-                items = items.Where(x => x.RoomType.max_occupancy >= Guests.Value);
+                items = items.Where(x => x.RoomType.MaxOccupancy >= Guests.Value);
 
             items = Price switch
             {
@@ -511,22 +552,22 @@
 
             items = SortValue switch
             {
-                "price-asc" => items.OrderBy(x => x.CurrentRate).ThenBy(x => x.Room.room_number),
-                "price-desc" => items.OrderByDescending(x => x.CurrentRate).ThenBy(x => x.Room.room_number),
-                "guests-desc" => items.OrderByDescending(x => x.RoomType.max_occupancy).ThenBy(x => x.Room.room_number),
-                _ => items.OrderBy(x => x.Room.room_number)
+                "price-asc" => items.OrderBy(x => x.CurrentRate).ThenBy(x => x.Room.RoomNumber),
+                "price-desc" => items.OrderByDescending(x => x.CurrentRate).ThenBy(x => x.Room.RoomNumber),
+                "guests-desc" => items.OrderByDescending(x => x.RoomType.MaxOccupancy).ThenBy(x => x.Room.RoomNumber),
+                _ => items.OrderBy(x => x.Room.RoomNumber)
             };
 
             return items.ToList();
         }
     }
 
-    private IReadOnlyList<SeasonalRateRow> VisibleSeasons => Store.SeasonalRates
-        .Where(s => Store.GetSeasonalStatus(s) is "Active" or "Upcoming")
-        .OrderBy(s => s.start_date)
+    private IReadOnlyList<SeasonalRateListItem> VisibleSeasons => _seasons
+        .Where(s => s.Status is SeasonStatus.Active or SeasonStatus.Upcoming)
+        .OrderBy(s => s.StartDate)
         .ToList();
 
-    private int FloorCount => Store.Rooms.Select(r => r.floor_number).Distinct().Count();
+    private int FloorCount => _rooms.Select(r => r.FloorNumber).Distinct().Count();
 
     private static string IconForService(string name)
     {
@@ -538,7 +579,7 @@
         return "concierge";
     }
 
-    private static string BrowseUrl(int? type, int? guests, string? price, string? sort)
+    private static string BrowseUrl(long? type, int? guests, string? price, string? sort)
     {
         var qs = new List<string>();
         if (type.HasValue) qs.Add($"type={type.Value}");
@@ -548,12 +589,12 @@
         return qs.Count == 0 ? "/#browse" : $"/?{string.Join("&", qs)}#browse";
     }
 
-    private string? FeaturedTag(RoomTypeRow rt)
+    private string? FeaturedTag(RoomType rt)
     {
-        var activeSeason = Store.SeasonalRates
-            .FirstOrDefault(s => s.room_type_id == rt.room_type_id && s.start_date <= Store.Today && Store.Today <= s.end_date);
-        if (activeSeason is not null) return activeSeason.name;
-        if (rt.max_occupancy >= 3) return "Best for families";
+        var activeSeason = _activeSeasons
+            .FirstOrDefault(s => s.RoomTypeId == rt.RoomTypeId && s.StartDate <= Today && Today <= s.EndDate);
+        if (activeSeason is not null) return activeSeason.Name;
+        if (rt.MaxOccupancy >= 3) return "Best for families";
         return "Weekend rate";
     }
 
@@ -586,18 +627,24 @@
         return false;
     }
 
-    private string? GetRoomPhoto(long roomId)
+    private string? GetRoomPhoto(RoomListItem room)
     {
-        var img = Store.RoomImages.FirstOrDefault(i => i.room_id == roomId && i.is_primary)
-               ?? Store.RoomImages.FirstOrDefault(i => i.room_id == roomId);
-        if (img is not null)
+        if (!string.IsNullOrWhiteSpace(room.PrimaryImagePath))
         {
-            var path = Path.Combine(Env.WebRootPath, "images", "rooms", img.image_path);
-            if (File.Exists(path)) return $"/images/rooms/{Uri.EscapeDataString(img.image_path)}";
+            var clean = room.PrimaryImagePath.Replace('\\', '/').TrimStart('/');
+            if (clean.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase))
+            {
+                var fullPath = Path.Combine(Env.WebRootPath, clean.Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(fullPath)) return $"/{clean}";
+            }
+            else
+            {
+                return $"/room-images/{clean}";
+            }
         }
 
         string[] fallbackPhotos = ["images.jpg", "images (1).jpg"];
-        var chosen = fallbackPhotos[Math.Abs((int)roomId) % fallbackPhotos.Length];
+        var chosen = fallbackPhotos[Math.Abs((int)room.RoomId) % fallbackPhotos.Length];
         var fallbackPath = Path.Combine(Env.WebRootPath, "images", chosen);
         return File.Exists(fallbackPath) ? $"/images/{Uri.EscapeDataString(chosen)}" : null;
     }

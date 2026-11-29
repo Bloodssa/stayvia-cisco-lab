@@ -1,5 +1,12 @@
 @page "/frontdesk/reservations/new"
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
 @inject MockStore Store
+@inject IRoomTypeService RoomTypeSvc
+@inject IRoomService RoomSvc
+@inject IHotelServiceService ServiceSvc
+@inject IPricingService PricingSvc
 @inject NavigationManager Nav
 
 <PageTitle>New reservation · Stayvia</PageTitle>
@@ -48,10 +55,10 @@
                     <div class="field">
                         <label for="room-type">Room type</label>
                         <select id="room-type" name="Form.RoomTypeId" class="input">
-                            @foreach (var rt in Store.RoomTypes)
+                            @foreach (var rt in _roomTypes)
                             {
-                                <option value="@rt.room_type_id" selected="@(Form.RoomTypeId == rt.room_type_id)">
-                                    @rt.name (@Format.Money(rt.base_week_day_rate)/night)
+                                <option value="@rt.RoomTypeId" selected="@(Form.RoomTypeId == rt.RoomTypeId)">
+                                    @rt.Name (@Format.Money(rt.BaseWeekDayRate)/night)
                                 </option>
                             }
                         </select>
@@ -59,11 +66,10 @@
                     <div class="field">
                         <label for="room-select">Room</label>
                         <select id="room-select" name="Form.RoomId" class="input">
-                            @foreach (var rm in Store.Rooms)
+                            @foreach (var rm in _rooms)
                             {
-                                var rt = Store.GetRoomType(rm.room_type_id);
-                                <option value="@rm.room_id" selected="@(Form.RoomId == rm.room_id)">
-                                    Room @rm.room_number · @(rt?.name ?? "") (@rm.status)
+                                <option value="@rm.RoomId" selected="@(Form.RoomId == rm.RoomId)">
+                                    Room @rm.RoomNumber · @rm.RoomTypeName (@StatusLabels.Room(rm.Status))
                                 </option>
                             }
                         </select>
@@ -73,13 +79,13 @@
                 @if (IsRoomAvailable)
                 {
                     <div class="alert alert-success">
-                        Room @(SelectedRoom?.room_number) is available for @Format.Date(CheckIn) – @Format.Date(CheckOut).
+                        Room @(SelectedRoom?.RoomNumber) is available for @Format.Date(CheckIn) – @Format.Date(CheckOut).
                     </div>
                 }
                 else
                 {
                     <div class="alert">
-                        Room @(SelectedRoom?.room_number) is unavailable for these dates (status: @(SelectedRoom?.status ?? "—") or overlapping booking).
+                        Room @(SelectedRoom?.RoomNumber) is unavailable for these dates (status: @(SelectedRoom is null ? "—" : StatusLabels.Room(SelectedRoom.Status)) or overlapping booking).
                     </div>
                 }
             </FormSection>
@@ -114,10 +120,10 @@
                         <label for="svc-1">Service</label>
                         <select id="svc-1" name="Form.ServiceId" class="input">
                             <option value="0">None</option>
-                            @foreach (var svc in Store.Services)
+                            @foreach (var svc in _services)
                             {
-                                <option value="@svc.service_id" selected="@(Form.ServiceId == svc.service_id)">
-                                    @svc.name (@Format.Money(svc.price))
+                                <option value="@svc.ServiceId" selected="@(Form.ServiceId == svc.ServiceId)">
+                                    @svc.Name (@Format.Money(svc.Price))
                                 </option>
                             }
                         </select>
@@ -132,7 +138,7 @@
 
         <aside class="panel summary-sticky">
             <h2>Summary</h2>
-            <p class="subtext">@Quote.Nights.Count night(s) · Room @(SelectedRoom?.room_number ?? "—")</p>
+            <p class="subtext">@Quote.Nights.Count night(s) · Room @(SelectedRoom?.RoomNumber ?? "—")</p>
 
             <div class="summary-rows">
                 <div class="summary-row muted">
@@ -166,26 +172,71 @@
         .Where(u => u.role == UserRoles.Guest)
         .ToList();
 
-    protected override void OnInitialized()
+    private IReadOnlyList<RoomType> _roomTypes = [];
+    private IReadOnlyList<RoomListItem> _rooms = [];
+    private IReadOnlyList<ServiceListItem> _services = [];
+    private StayQuote _quote = new([], 0m, 0m, 0m, false, null);
+
+    protected override async Task OnInitializedAsync()
     {
+        var typesTask = RoomTypeSvc.GetAllAsync();
+        var roomsTask = RoomSvc.GetAllAsync();
+        var servicesTask = ServiceSvc.GetAllAsync();
+        await Task.WhenAll(typesTask, roomsTask, servicesTask);
+
+        if (typesTask.Result.Success && typesTask.Result.Value is not null)
+        {
+            _roomTypes = typesTask.Result.Value;
+        }
+        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
+        {
+            _rooms = roomsTask.Result.Value;
+        }
+        if (servicesTask.Result.Success && servicesTask.Result.Value is not null)
+        {
+            _services = servicesTask.Result.Value;
+        }
+
         if (Form.UserId == 0 && Guests.Count > 0) Form.UserId = Guests[0].user_id;
-        if (Form.RoomTypeId == 0) Form.RoomTypeId = 3;
-        if (Form.RoomId == 0) Form.RoomId = 8;
+        if (Form.RoomTypeId == 0) Form.RoomTypeId = _roomTypes.FirstOrDefault()?.RoomTypeId ?? 3;
+        if (Form.RoomId == 0) Form.RoomId = _rooms.FirstOrDefault()?.RoomId ?? 8;
         if (string.IsNullOrWhiteSpace(Form.CheckInDate)) Form.CheckInDate = Format.DateIso(Store.Today);
         if (string.IsNullOrWhiteSpace(Form.CheckOutDate)) Form.CheckOutDate = Format.DateIso(Store.Today.AddDays(2));
         if (Form.ServiceQty <= 0) Form.ServiceQty = 1;
+
+        await LoadQuoteAsync();
     }
 
-    private void HandleSubmit()
+    private async Task LoadQuoteAsync()
     {
-        var svcs = Form.ServiceId > 0 ? new[] { (Form.ServiceId, Form.ServiceQty) } : null;
+        if (SelectedRoomType is null) return;
+        var svc = _services.FirstOrDefault(s => s.ServiceId == Form.ServiceId);
+        var list = svc is null ? null : new[] { (svc.ServiceId, Math.Max(1, Form.ServiceQty)) };
+        var res = await PricingSvc.QuoteAsync(SelectedRoomType.RoomTypeId, CheckIn, CheckOut, list);
+        if (res.Success && res.Value is not null)
+            _quote = res.Value;
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (SelectedRoom is null || SelectedRoomType is null)
+        {
+            ErrorMessage = "Selected room or room type is not available.";
+            return;
+        }
+
+        await LoadQuoteAsync();
+        var selectedSvc = _services.FirstOrDefault(s => s.ServiceId == Form.ServiceId);
+        var svcs = selectedSvc is not null ? new[] { (selectedSvc.ServiceId, selectedSvc.Price, Math.Max(1, Form.ServiceQty)) } : null;
         var created = Store.CreateReservationRequest(
             Form.UserId,
-            Form.RoomId,
+            SelectedRoom,
+            SelectedRoomType,
             CheckIn,
             CheckOut,
             1,
             null,
+            _quote.Total,
             svcs,
             "Confirmed");
 
@@ -198,23 +249,15 @@
         Nav.NavigateTo($"/frontdesk/reservations/{created.reservation_id}?notice=created");
     }
 
-    private RoomRow? SelectedRoom => Store.GetRoom(Form.RoomId);
-    private RoomTypeRow SelectedRoomType => Store.GetRoomType(SelectedRoom?.room_type_id ?? Form.RoomTypeId) ?? Store.RoomTypes[0];
+    private RoomListItem? SelectedRoom => _rooms.FirstOrDefault(r => r.RoomId == Form.RoomId);
+    private RoomType? SelectedRoomType => _roomTypes.FirstOrDefault(rt => rt.RoomTypeId == (SelectedRoom?.RoomTypeId ?? Form.RoomTypeId)) ?? _roomTypes.FirstOrDefault();
 
     private DateOnly CheckIn => DateOnly.TryParse(Form.CheckInDate, out var d) ? d : Store.Today;
     private DateOnly CheckOut => DateOnly.TryParse(Form.CheckOutDate, out var d) && d > CheckIn ? d : CheckIn.AddDays(1);
 
-    private bool IsRoomAvailable => SelectedRoom is not null && Store.IsRoomAvailable(SelectedRoom.room_id, CheckIn, CheckOut, 1);
+    private bool IsRoomAvailable => SelectedRoom is not null && Store.IsRoomAvailable(SelectedRoom, CheckIn, CheckOut, 1);
 
-    private StayQuote Quote
-    {
-        get
-        {
-            var svc = Store.GetService(Form.ServiceId);
-            var list = svc is null ? null : new[] { (svc, Math.Max(1, Form.ServiceQty)) };
-            return Pricing.Quote(SelectedRoomType, CheckIn, CheckOut, Store.SeasonalRates, list);
-        }
-    }
+    private StayQuote Quote => _quote;
 
     public sealed class NewReservationModel
     {

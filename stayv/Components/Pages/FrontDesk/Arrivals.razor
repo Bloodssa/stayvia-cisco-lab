@@ -1,5 +1,10 @@
 @page "/frontdesk/arrivals"
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
 @inject MockStore Store
+@inject IRoomTypeService RoomTypeSvc
+@inject IRoomService RoomSvc
 @inject NavigationManager Nav
 
 <PageTitle>Arrivals &amp; departures · Stayvia</PageTitle>
@@ -51,8 +56,8 @@ else
                 @foreach (var r in FilteredRows)
                 {
                     var guest = Store.GetUser(r.user_id);
-                    var room = Store.GetRoom(r.room_id);
-                    var roomType = room is null ? null : Store.GetRoomType(room.room_type_id);
+                    var room = _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id);
+                    var roomType = room is null ? null : _roomTypes.FirstOrDefault(rt => rt.RoomTypeId == room.RoomTypeId);
                     var balance = Store.GetBalance(r);
                     <tr>
                         <td><strong>#@r.reservation_id</strong></td>
@@ -61,8 +66,8 @@ else
                             <span class="table-sub">@(guest?.contact_number ?? "")</span>
                         </td>
                         <td>
-                            <strong>Room @(room?.room_number ?? "—")</strong>
-                            <span class="table-sub">@(roomType?.name ?? "")</span>
+                            <strong>Room @(room?.RoomNumber ?? "—")</strong>
+                            <span class="table-sub">@(roomType?.Name ?? "")</span>
                         </td>
                         <td>@Format.Date(IsDepartures ? r.check_out_date : r.check_in_date)</td>
                         <td class="num">@Store.GetNights(r)</td>
@@ -96,8 +101,24 @@ else
     [SupplyParameterFromQuery(Name = "checkout")] public long? CheckOutId { get; set; }
     [SupplyParameterFromQuery(Name = "notice")] public string? ActionNotice { get; set; }
 
-    protected override void OnInitialized()
+    private IReadOnlyList<RoomType> _roomTypes = [];
+    private IReadOnlyList<RoomListItem> _rooms = [];
+
+    protected override async Task OnInitializedAsync()
     {
+        var typesTask = RoomTypeSvc.GetAllAsync();
+        var roomsTask = RoomSvc.GetAllAsync();
+        await Task.WhenAll(typesTask, roomsTask);
+
+        if (typesTask.Result.Success && typesTask.Result.Value is not null)
+        {
+            _roomTypes = typesTask.Result.Value;
+        }
+        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
+        {
+            _rooms = roomsTask.Result.Value;
+        }
+
         if (CheckInId.HasValue && Store.UpdateReservationStatus(CheckInId.Value, "Checked-in"))
         {
             Nav.NavigateTo($"/frontdesk/arrivals?tab={ActiveTab}&notice={Uri.EscapeDataString($"Checked in #{CheckInId.Value}")}");

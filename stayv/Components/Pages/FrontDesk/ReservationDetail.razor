@@ -1,5 +1,12 @@
 @page "/frontdesk/reservations/{Id:int}"
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Services.Interfaces
 @inject MockStore Store
+@inject IRoomTypeService RoomTypeSvc
+@inject IRoomService RoomSvc
+@inject IHotelServiceService ServiceSvc
+@inject IPricingService PricingSvc
 @inject NavigationManager Nav
 
 <PageTitle>Reservation #@Id · Stayvia</PageTitle>
@@ -78,7 +85,7 @@ else
             <div class="summary-rows">
                 <div class="summary-row">
                     <span class="subtext">Room</span>
-                    <strong>Room @(Room?.room_number ?? "—") · @(RoomType?.name ?? "")</strong>
+                    <strong>Room @(Room?.RoomNumber ?? "—") · @(RoomType?.Name ?? "")</strong>
                 </div>
                 <div class="summary-row">
                     <span class="subtext">Check-in</span>
@@ -120,7 +127,7 @@ else
                         {
                             <tr>
                                 <td>@Format.Date(night.Date)</td>
-                                <td>Room @(Room?.room_number) · @night.Kind</td>
+                                <td>Room @(Room?.RoomNumber) · @night.Kind</td>
                                 <td class="num">@Format.Money(night.Rate)</td>
                             </tr>
                         }
@@ -150,9 +157,9 @@ else
                         <tbody>
                             @foreach (var item in Services)
                             {
-                                var svc = Store.GetService(item.service_id);
+                                var svc = _services.FirstOrDefault(s => s.ServiceId == item.service_id);
                                 <tr>
-                                    <td>@(svc?.name ?? "Service")</td>
+                                    <td>@(svc?.Name ?? "Service")</td>
                                     <td class="num">@item.quantity</td>
                                     <td><StatusBadge Status="@item.status" /></td>
                                     <td class="num">@Format.Money(item.subtotal)</td>
@@ -223,8 +230,40 @@ else
     [SupplyParameterFromQuery(Name = "action")] public string? Action { get; set; }
     [SupplyParameterFromQuery(Name = "notice")] public string? Notice { get; set; }
 
-    protected override void OnInitialized()
+    private IReadOnlyList<RoomType> _roomTypes = [];
+    private IReadOnlyList<RoomListItem> _rooms = [];
+    private IReadOnlyList<ServiceListItem> _services = [];
+    private IReadOnlyList<NightlyQuote> _nightBreakdown = [];
+
+    protected override async Task OnInitializedAsync()
     {
+        var typesTask = RoomTypeSvc.GetAllAsync();
+        var roomsTask = RoomSvc.GetAllAsync();
+        var servicesTask = ServiceSvc.GetAllAsync();
+        await Task.WhenAll(typesTask, roomsTask, servicesTask);
+
+        if (typesTask.Result.Success && typesTask.Result.Value is not null)
+        {
+            _roomTypes = typesTask.Result.Value;
+        }
+        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
+        {
+            _rooms = roomsTask.Result.Value;
+        }
+        if (servicesTask.Result.Success && servicesTask.Result.Value is not null)
+        {
+            _services = servicesTask.Result.Value;
+        }
+
+        if (Reservation is not null && RoomType is not null)
+        {
+            var quoteRes = await PricingSvc.QuoteAsync(RoomType.RoomTypeId, Reservation.check_in_date, Reservation.check_out_date);
+            if (quoteRes.Success && quoteRes.Value is not null)
+            {
+                _nightBreakdown = quoteRes.Value.Nights;
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(Action)) return;
 
         var newStatus = Action.ToLowerInvariant() switch
@@ -244,8 +283,8 @@ else
 
     private ReservationRow? Reservation => Store.GetReservation(Id);
     private UserRow? Guest => Reservation is null ? null : Store.GetUser(Reservation.user_id);
-    private RoomRow? Room => Reservation is null ? null : Store.GetRoom(Reservation.room_id);
-    private RoomTypeRow? RoomType => Room is null ? null : Store.GetRoomType(Room.room_type_id);
+    private RoomListItem? Room => Reservation is null ? null : _rooms.FirstOrDefault(r => r.RoomId == Reservation.room_id);
+    private RoomType? RoomType => Room is null ? null : _roomTypes.FirstOrDefault(rt => rt.RoomTypeId == Room.RoomTypeId);
     private int Nights => Reservation is null ? 0 : Store.GetNights(Reservation);
 
     private IReadOnlyList<ReservationServiceRow> Services => Store.ReservationServices
@@ -260,8 +299,5 @@ else
     private decimal PaidAmount => Store.GetPaidAmount(Id);
     private decimal Balance => Reservation is null ? 0m : Store.GetBalance(Reservation);
 
-    private IReadOnlyList<NightlyQuote> NightBreakdown =>
-        Reservation is null || RoomType is null
-            ? []
-            : Pricing.Quote(RoomType, Reservation.check_in_date, Reservation.check_out_date, Store.SeasonalRates).Nights;
+    private IReadOnlyList<NightlyQuote> NightBreakdown => _nightBreakdown;
 }

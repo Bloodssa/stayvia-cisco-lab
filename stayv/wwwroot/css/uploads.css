@@ -1,0 +1,293 @@
+/* Upload drop area, multi-selection preview grid & saved room photos grid */
+.upload-field {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.upload-dropzone {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 24px 16px;
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    color: var(--color-text);
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.upload-dropzone:hover,
+.upload-dropzone.is-dragover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-focus-border);
+}
+
+.upload-dropzone:focus-within {
+    border-color: var(--color-focus-border);
+    box-shadow: 0 0 0 3px var(--color-focus);
+}
+
+.upload-dropzone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.upload-dropzone-icon {
+    color: var(--color-muted);
+}
+
+.upload-dropzone-title {
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+}
+
+.upload-dropzone-hint {
+    font-size: 12px;
+    color: var(--color-muted);
+}
+
+.upload-counter {
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+    color: var(--color-muted);
+}
+
+.upload-error-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-danger-border);
+    border-radius: var(--radius-control);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+}
+
+.upload-preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+}
+
+.upload-clear-btn {
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.upload-preview-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.upload-preview-card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-background);
+    overflow: hidden;
+}
+
+.upload-preview-media {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    background: var(--color-surface);
+    overflow: hidden;
+}
+
+.upload-preview-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.upload-tag-stack {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.upload-new-tag {
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--color-background);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    font-size: 11px;
+    font-weight: var(--weight-medium);
+}
+
+.upload-primary-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--color-ink-green);
+    color: var(--color-on-dark);
+    font-size: 11px;
+    font-weight: var(--weight-medium);
+}
+
+.upload-remove-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--color-border);
+    border-radius: 50%;
+    background: var(--color-background);
+    color: var(--color-text);
+    cursor: pointer;
+}
+
+.upload-remove-btn:hover {
+    background: var(--color-danger-bg);
+    border-color: var(--color-danger-border);
+    color: var(--color-danger);
+}
+
+.upload-preview-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px;
+    font-size: 12px;
+    min-width: 0;
+}
+
+.upload-preview-name {
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.upload-preview-size {
+    color: var(--color-muted);
+    font-size: 11px;
+}
+
+/* Saved photos grid inside Edit page */
+.room-photos-section {
+    margin-top: 24px;
+    padding-top: 24px;
+    border-top: 1px solid var(--color-border);
+}
+
+.room-photos-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.room-photos-head h2 {
+    font-size: 16px;
+}
+
+.room-photos-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.room-photo-card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-background);
+    overflow: hidden;
+}
+
+.room-photo-media {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    background: var(--color-surface);
+    overflow: hidden;
+}
+
+.room-photo-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.room-photo-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 8px;
+    border-top: 1px solid var(--color-border);
+}
+
+.room-photo-actions form {
+    margin: 0;
+}
+
+.icon-btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--color-danger-border);
+    border-radius: var(--radius-btn);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    cursor: pointer;
+}
+
+.icon-btn-danger:hover {
+    background: var(--color-danger);
+    color: var(--color-on-dark);
+}
+
+@media (max-width: 1023px) {
+    .upload-preview-grid,
+    .room-photos-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .upload-preview-grid,
+    .room-photos-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

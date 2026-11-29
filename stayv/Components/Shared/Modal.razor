@@ -1,0 +1,43 @@
+<div class="modal-root">
+    <a href="@CloseHref" class="modal-backdrop" aria-label="Close modal"></a>
+    <div class="modal @(Size == "sm" ? "modal-sm" : null)"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="@_titleId">
+        <div class="modal-head">
+            <div>
+                <h2 id="@_titleId">@Title</h2>
+                @if (!string.IsNullOrWhiteSpace(Description))
+                {
+                    <p class="subtext">@Description</p>
+                }
+            </div>
+            <a href="@CloseHref" class="icon-btn modal-close" aria-label="Close">
+                <Icon Name="x" Size="16" />
+            </a>
+        </div>
+
+        <div class="modal-body">
+            @ChildContent
+        </div>
+
+        @if (Footer is not null)
+        {
+            <div class="modal-footer">
+                @Footer
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Description { get; set; }
+    [Parameter, EditorRequired] public string CloseHref { get; set; } = "";
+    [Parameter] public string Size { get; set; } = "md";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+
+    private readonly string _titleId = $"modal-title-{Guid.NewGuid():N}";
+}
+

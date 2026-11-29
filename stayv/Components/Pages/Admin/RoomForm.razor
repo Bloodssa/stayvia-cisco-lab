@@ -1,141 +1,477 @@
 @page "/admin/rooms/new"
-@page "/admin/rooms/{Id:int}/edit"
-@inject MockStore Store
+@page "/admin/rooms/{Id:long}/edit"
+@using System.ComponentModel.DataAnnotations
+@using db1.Entities
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Services.Interfaces
+@using stayv.Security
+@using stayv.Services
+@inject IRoomService RoomSvc
+@inject IRoomTypeService RoomTypeSvc
+@inject RoomImageStorage ImageStorage
 @inject NavigationManager Nav
 
-<PageTitle>@(IsEdit ? $"Edit Room {Form.RoomNumber}" : "Add room") · Stayvia</PageTitle>
+<PageTitle>@(IsEdit ? $"Edit Room {DisplayRoomNumber}" : "Add room") · Stayvia</PageTitle>
 
-<PageHeader Title="@(IsEdit ? $"Edit Room {Form.RoomNumber}" : "Add room")" Subtitle="Configure room details, floor placement and gallery images.">
-    <Actions>
-        <a class="btn-outline" href="/admin/rooms">Back to rooms</a>
-    </Actions>
-</PageHeader>
+<div class="room-form-page">
+    <PageHeader Title="@(IsEdit ? $"Edit Room {DisplayRoomNumber}" : "Add room")"
+                Subtitle="@(IsEdit ? "Update room details, status, and gallery photos." : "Create a new room and upload photos.")">
+        <Actions>
+            <a class="btn-outline" href="@SafeReturnUrl">Back to rooms</a>
+        </Actions>
+    </PageHeader>
 
-<EditForm Model="Form" FormName="room-form" OnValidSubmit="HandleSubmit" class="panel">
-    <FormSection Title="Details" Description="Room number, category, floor and availability status.">
-        <div class="form-grid">
-            <div class="field">
-                <label for="rm-type">Room type</label>
-                <select id="rm-type" name="Form.RoomTypeId" class="input">
-                    @foreach (var rt in Store.RoomTypes)
+    @if (!string.IsNullOrEmpty(_loadError))
+    {
+        <div class="alert" role="alert">@_loadError</div>
+        <div style="margin-top: 16px;">
+            <a class="btn-outline" href="@SafeReturnUrl">Back to rooms</a>
+        </div>
+    }
+    else if (_roomTypes.Count == 0)
+    {
+        <EmptyState IconName="layers"
+                    Title="No room types yet"
+                    Text="Create at least one room type before adding rooms.">
+            <Action>
+                <a class="btn-lime" href="/admin/room-types?modal=create">Add room type</a>
+            </Action>
+        </EmptyState>
+    }
+    else
+    {
+        <div class="room-form-layout">
+            <div class="room-form-main">
+                <div class="panel">
+                    @if (!string.IsNullOrEmpty(_formError))
                     {
-                        <option value="@rt.room_type_id" selected="@(Form.RoomTypeId == rt.room_type_id)">@rt.name</option>
+                        <div class="alert" role="alert" style="margin-bottom: 16px;">@_formError</div>
                     }
-                </select>
-            </div>
-            <div class="field">
-                <label for="rm-number">Room number</label>
-                <input id="rm-number" name="Form.RoomNumber" type="text" class="input" value="@Form.RoomNumber" placeholder="204" />
-            </div>
-        </div>
 
-        <div class="form-grid">
-            <div class="field">
-                <label for="rm-floor">Floor number</label>
-                <input id="rm-floor" name="Form.FloorNumber" type="number" min="1" max="20" class="input" value="@Form.FloorNumber" />
-            </div>
-            <div class="field">
-                <label for="rm-status">Status</label>
-                <select id="rm-status" name="Form.Status" class="input">
-                    @foreach (var st in Statuses)
+                    <EditForm id="room-form"
+                              Model="Form"
+                              FormName="room-form"
+                              method="post"
+                              enctype="multipart/form-data"
+                              OnValidSubmit="HandleSave">
+                        <DataAnnotationsValidator />
+
+                        <FormSection Title="Details" Description="Room type, number, floor placement, and current availability.">
+                            <div class="field">
+                                <label for="rm-type">Room type</label>
+                                <InputSelect id="rm-type" @bind-Value="Form.RoomTypeId" class="input">
+                                    @foreach (var rt in _roomTypes)
+                                    {
+                                        var meta = $"{Format.Money(rt.BaseWeekDayRate)} / night weekday · {Format.Money(rt.BaseWeekEndRate)} weekend · up to {rt.MaxOccupancy} guest(s)";
+                                        <option value="@rt.RoomTypeId" data-name="@rt.Name" data-meta="@meta">
+                                            @rt.Name — @Format.Money(rt.BaseWeekDayRate)/night · up to @rt.MaxOccupancy guests
+                                        </option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="() => Form.RoomTypeId" class="field-error" />
+                            </div>
+
+                            <div class="form-grid">
+                                <div class="field">
+                                    <label for="rm-number">Room number</label>
+                                    <InputText id="rm-number"
+                                               @bind-Value="Form.RoomNumber"
+                                               class="input"
+                                               maxlength="12"
+                                               placeholder="204"
+                                               autofocus />
+                                    <ValidationMessage For="() => Form.RoomNumber" class="field-error" />
+                                </div>
+
+                                <div class="field">
+                                    <label for="rm-floor">Floor</label>
+                                    <InputNumber id="rm-floor"
+                                                 @bind-Value="Form.FloorNumber"
+                                                 class="input"
+                                                 min="1"
+                                                 max="99" />
+                                    <ValidationMessage For="() => Form.FloorNumber" class="field-error" />
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label for="rm-status">Status</label>
+                                @if (IsEdit && _originalStatus == RoomStatuses.Occupied)
+                                {
+                                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                        <StatusBadge Status="@RoomStatuses.Occupied" />
+                                        <span class="subtext" style="font-size: 13px;">Set automatically by check-in and check-out.</span>
+                                    </div>
+                                    <input type="hidden" name="Form.Status" value="@RoomStatuses.Occupied" />
+                                }
+                                else
+                                {
+                                    <InputSelect id="rm-status" @bind-Value="Form.Status" class="input">
+                                        <option value="@RoomStatuses.Vacant">Available</option>
+                                        <option value="@RoomStatuses.Maintenance">Maintenance</option>
+                                    </InputSelect>
+                                }
+                                <ValidationMessage For="() => Form.Status" class="field-error" />
+                            </div>
+                        </FormSection>
+
+                        <FormSection Title="Photos" Description="JPG, PNG, or WEBP up to 5 MB each. Maximum 10 photos per room.">
+                            <input type="file"
+                                   name="photos"
+                                   multiple
+                                   hidden
+                                   data-photo-store
+                                   id="photos-store"
+                                   data-existing-count="@_savedImages.Count"
+                                   data-max="10"
+                                   data-preview="room-photo-preview"
+                                   data-counter="room-photo-counter"
+                                   data-errors="room-photo-errors"
+                                   data-bar-note="room-form-unsaved-note" />
+
+                            <div class="upload-field">
+                                <label for="rm-photos-picker">Add photos</label>
+                                <div class="upload-dropzone">
+                                    <span class="upload-dropzone-icon"><Icon Name="image" Size="24" /></span>
+                                    <span class="upload-dropzone-title">Add photos</span>
+                                    <span class="upload-dropzone-hint">JPG, PNG or WEBP · up to 5 MB each · max 10 per room</span>
+                                    <input id="rm-photos-picker"
+                                           type="file"
+                                           multiple
+                                           accept="image/jpeg,image/png,image/webp"
+                                           data-photo-picker="photos-store" />
+                                </div>
+                                <div id="room-photo-counter" class="upload-counter">@_savedImages.Count of 10 slots used</div>
+                                <div id="room-photo-errors" class="upload-error-list" hidden></div>
+                                <div id="room-photo-preview"></div>
+                            </div>
+                        </FormSection>
+                    </EditForm>
+
+                    @if (IsEdit && Id.HasValue)
                     {
-                        <option value="@st" selected="@(Form.Status == st)">@st</option>
+                        <FormSection Title="Saved photos" Description="@($"{_savedImages.Count} of 10 photos")">
+                            @if (_savedImages.Count == 0)
+                            {
+                                <p class="subtext" style="font-size: 13px;">No photos saved for this room yet.</p>
+                            }
+                            else
+                            {
+                                <div class="room-photos-grid">
+                                    @foreach (var img in _savedImages)
+                                    {
+                                        <div class="room-photo-card">
+                                            <div class="room-photo-media">
+                                                <img src="@ImageUrl(img.ImagePath)" alt="Room @DisplayRoomNumber photo" loading="lazy" />
+                                            </div>
+                                            <div class="room-photo-actions">
+                                                @if (img.IsPrimary)
+                                                {
+                                                    <span class="upload-primary-tag">Primary</span>
+                                                }
+                                                else
+                                                {
+                                                    <form method="post"
+                                                          @formname="@($"set-primary-{img.RoomImageId}")"
+                                                          @onsubmit="() => HandleSetPrimary(Id.Value, img.RoomImageId)">
+                                                        <AntiforgeryToken />
+                                                        <button type="submit" class="btn-outline btn-sm">Set as primary</button>
+                                                    </form>
+                                                }
+
+                                                <form method="post"
+                                                      @formname="@($"remove-photo-{img.RoomImageId}")"
+                                                      @onsubmit="() => HandleDeleteImage(Id.Value, img.RoomImageId)">
+                                                    <AntiforgeryToken />
+                                                    <button type="submit" class="icon-btn-danger" aria-label="Remove photo">
+                                                        <Icon Name="trash" Size="14" />
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </FormSection>
                     }
-                </select>
+                </div>
             </div>
-        </div>
-    </FormSection>
 
-    <FormSection Title="Images" Description="Upload room photos and mark one as the primary thumbnail.">
-        <div class="field">
-            <label for="rm-upload">Upload room images</label>
-            <InputFile id="rm-upload" multiple accept="image/*" class="input" style="padding-top: 10px;" />
-        </div>
-
-        <div class="thumb-grid">
-            @foreach (var img in Images)
-            {
-                <div class="thumb-card">
-                    <div class="thumb-preview">
-                        @if (img.is_primary)
+            <aside class="room-summary-col">
+                <div class="room-summary-card">
+                    <div class="room-summary-media">
+                        @if (SummaryPhoto is not null)
                         {
-                            <StatusBadge Status="Active" />
-                        }
-                        <Icon Name="image" Size="24" />
-                    </div>
-                    <div class="thumb-actions">
-                        @if (!img.is_primary)
-                        {
-                            <a href="@CurrentUrlWithNotice("Primary image updated")" class="btn-outline btn-sm">Set primary</a>
+                            <img src="@ImageUrl(SummaryPhoto.ImagePath)" alt="Room @DisplayRoomNumber primary photo" />
                         }
                         else
                         {
-                            <span class="btn-outline btn-sm" aria-disabled="true">Primary</span>
+                            <Icon Name="bed" Size="32" />
                         }
-                        <a href="@CurrentUrlWithNotice("Image removed")" class="btn-outline btn-sm btn-danger-outline" aria-label="Remove image">
-                            <Icon Name="trash" Size="14" />
-                        </a>
+                    </div>
+                    <div class="room-summary-body">
+                        <div class="room-summary-head">
+                            <span id="summary-room-number" class="room-summary-number">
+                                @(string.IsNullOrWhiteSpace(SummaryNumber) ? "New room" : $"Room {SummaryNumber}")
+                            </span>
+                            <StatusBadge Status="@SummaryStatus" />
+                        </div>
+                        <span id="summary-room-type" class="room-summary-type">@(SummaryType?.Name ?? "Select a room type")</span>
+                        @if (SummaryType is not null)
+                        {
+                            <span id="summary-room-meta" class="room-summary-meta">
+                                @Format.Money(SummaryType.BaseWeekDayRate) / night weekday · @Format.Money(SummaryType.BaseWeekEndRate) weekend · up to @SummaryType.MaxOccupancy guest(s)
+                            </span>
+                        }
                     </div>
                 </div>
-            }
+            </aside>
         </div>
-    </FormSection>
 
-    <div class="form-footer">
-        <a class="btn-outline" href="/admin/rooms">Cancel</a>
-        <button type="submit" class="btn-lime">@(IsEdit ? "Save changes" : "Create room")</button>
-    </div>
-</EditForm>
+        <div class="room-form-bar">
+            <span id="room-form-unsaved-note" class="room-form-bar-note"></span>
+            <div class="room-form-bar-actions">
+                <a class="btn-outline" href="@SafeReturnUrl">Cancel</a>
+                <button type="submit" form="room-form" class="btn-lime">
+                    @(IsEdit ? "Save changes" : "Create room")
+                </button>
+            </div>
+        </div>
+    }
+</div>
 
 @code {
-    [Parameter] public int? Id { get; set; }
-    [SupplyParameterFromForm] public RoomFormModel Form { get; set; } = new();
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    [Parameter] public long? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromForm(FormName = "room-form")] public RoomFormModel Form { get; set; } = new();
+
+    private IReadOnlyList<RoomType> _roomTypes = [];
+    private IReadOnlyList<RoomImage> _savedImages = [];
+    private Room? _savedRoom;
+    private string _originalStatus = RoomStatuses.Vacant;
+    private string? _loadError;
+    private string? _formError;
 
     private bool IsEdit => Id.HasValue;
-    private static readonly string[] Statuses = ["Available", "Occupied", "Maintenance"];
+    private bool IsPost => HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
 
-    protected override void OnInitialized()
+    private string SafeReturnUrl =>
+        !string.IsNullOrWhiteSpace(ReturnUrl) && ReturnUrl.StartsWith('/') && !ReturnUrl.StartsWith("//")
+            ? ReturnUrl
+            : "/admin/rooms";
+
+    private string DisplayRoomNumber =>
+        !string.IsNullOrWhiteSpace(Form.RoomNumber) ? Form.RoomNumber : (_savedRoom?.RoomNumber ?? "");
+
+    private string SummaryNumber =>
+        IsEdit ? (_savedRoom?.RoomNumber ?? Form.RoomNumber) : Form.RoomNumber;
+
+    private string SummaryStatus =>
+        IsEdit ? (_savedRoom?.Status ?? Form.Status) : Form.Status;
+
+    private RoomType? SummaryType =>
+        _roomTypes.FirstOrDefault(rt => rt.RoomTypeId == (IsEdit && _savedRoom is not null ? _savedRoom.RoomTypeId : Form.RoomTypeId))
+        ?? _roomTypes.FirstOrDefault();
+
+    private RoomImage? SummaryPhoto =>
+        _savedImages.FirstOrDefault(i => i.IsPrimary) ?? _savedImages.FirstOrDefault();
+
+    protected override async Task OnInitializedAsync()
     {
-        if (IsEdit && string.IsNullOrWhiteSpace(Form.RoomNumber))
+        var typesResult = await RoomTypeSvc.GetAllAsync();
+        if (!typesResult.Success)
         {
-            var existing = Store.GetRoom(Id!.Value);
-            if (existing is not null)
+            _loadError = typesResult.Error ?? "Could not load room types.";
+            return;
+        }
+        _roomTypes = typesResult.Value!;
+
+        if (IsEdit)
+        {
+            var detailsResult = await RoomSvc.GetDetailsAsync(Id!.Value);
+            if (!detailsResult.Success || detailsResult.Value is null)
             {
-                Form.RoomTypeId = existing.room_type_id;
-                Form.RoomNumber = existing.room_number;
-                Form.FloorNumber = existing.floor_number;
-                Form.Status = existing.status;
+                _loadError = detailsResult.Error ?? "Room not found.";
+                return;
+            }
+
+            var details = detailsResult.Value;
+            _savedRoom = details.Room;
+            _savedImages = details.Images;
+            _originalStatus = details.Room.Status;
+
+            if (!IsPost)
+            {
+                Form.RoomTypeId = details.Room.RoomTypeId;
+                Form.RoomNumber = details.Room.RoomNumber;
+                Form.FloorNumber = details.Room.FloorNumber;
+                Form.Status = details.Room.Status;
             }
         }
-        if (Form.RoomTypeId == 0) Form.RoomTypeId = 1;
-        if (Form.FloorNumber <= 0) Form.FloorNumber = 1;
-        if (string.IsNullOrWhiteSpace(Form.Status)) Form.Status = "Available";
-    }
-
-    private void HandleSubmit()
-    {
-        Store.SaveRoom(Id, Form.RoomTypeId, Form.RoomNumber, Form.FloorNumber, Form.Status);
-        Nav.NavigateTo("/admin/rooms");
-    }
-
-    private IReadOnlyList<RoomImageRow> Images
-    {
-        get
+        else if (!IsPost && Form.RoomTypeId == 0 && _roomTypes.Count > 0)
         {
-            if (!IsEdit) return [];
-            var imgs = Store.RoomImages.Where(i => i.room_id == Id!.Value).ToList();
-            return imgs.Count > 0 ? imgs : [new(99, Id!.Value, "placeholder.jpg", true)];
+            Form.RoomTypeId = _roomTypes[0].RoomTypeId;
         }
     }
 
-    private string CurrentUrlWithNotice(string msg)
-        => IsEdit ? $"/admin/rooms/{Id}/edit?notice={Uri.EscapeDataString(msg)}" : "/admin/rooms/new";
+    private async Task HandleSave()
+    {
+        var files = HttpContext?.Request.HasFormContentType == true
+            ? HttpContext.Request.Form.Files.Where(f => f.Length > 0 || !string.IsNullOrEmpty(f.FileName)).ToList()
+            : [];
+
+        string? fileValidationError = ImageStorage.ValidateFiles(files, IsEdit ? _savedImages.Count : 0);
+        if (fileValidationError is not null)
+        {
+            _formError = files.Count > 0
+                ? $"{fileValidationError} Your photos were not uploaded. Please add them again."
+                : fileValidationError;
+            return;
+        }
+
+        var request = new SaveRoomRequest(
+            Form.RoomTypeId,
+            Form.RoomNumber,
+            Form.FloorNumber,
+            Form.Status);
+
+        long targetRoomId;
+        if (IsEdit)
+        {
+            var updateResult = await RoomSvc.UpdateAsync(Id!.Value, request);
+            if (!updateResult.Success)
+            {
+                _formError = files.Count > 0
+                    ? $"{updateResult.Error} Your photos were not uploaded. Please add them again."
+                    : updateResult.Error;
+                return;
+            }
+            targetRoomId = Id.Value;
+        }
+        else
+        {
+            var createResult = await RoomSvc.CreateAsync(request);
+            if (!createResult.Success)
+            {
+                _formError = files.Count > 0
+                    ? $"{createResult.Error} Your photos were not uploaded. Please add them again."
+                    : createResult.Error;
+                return;
+            }
+            targetRoomId = createResult.Value;
+        }
+
+        var savedPaths = new List<string>();
+        if (files.Count > 0)
+        {
+            try
+            {
+                foreach (var file in files)
+                {
+                    string relPath = await ImageStorage.SaveAsync(targetRoomId, file);
+                    savedPaths.Add(relPath);
+                }
+
+                var addImgResult = await RoomSvc.AddImagesAsync(targetRoomId, savedPaths);
+                if (!addImgResult.Success)
+                {
+                    foreach (var p in savedPaths) ImageStorage.Delete(p);
+                    _formError = $"{addImgResult.Error} Your photos were not uploaded. Please add them again.";
+                    return;
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                foreach (var p in savedPaths) ImageStorage.Delete(p);
+                _formError = $"{ex.Message} Your photos were not uploaded. Please add them again.";
+                return;
+            }
+            catch
+            {
+                foreach (var p in savedPaths) ImageStorage.Delete(p);
+                _formError = "Could not save one or more photos. Your photos were not uploaded. Please add them again.";
+                return;
+            }
+        }
+
+        if (HttpContext is not null)
+        {
+            string trimmedNum = Form.RoomNumber.Trim();
+            string message = IsEdit
+                ? (savedPaths.Count > 0
+                    ? $"Changes to Room {trimmedNum} and {savedPaths.Count} photo(s) were saved."
+                    : $"Changes to Room {trimmedNum} were saved.")
+                : (savedPaths.Count > 0
+                    ? $"Room {trimmedNum} was created with {savedPaths.Count} photo(s)."
+                    : $"Room {trimmedNum} was created.");
+            FlashMessages.Set(HttpContext, "success", message);
+        }
+
+        Nav.NavigateTo(SafeReturnUrl);
+    }
+
+    private async Task HandleSetPrimary(long roomId, long imageId)
+    {
+        var result = await RoomSvc.SetPrimaryImageAsync(roomId, imageId);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", "Primary photo updated.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not update primary photo.");
+        }
+
+        Nav.NavigateTo(CurrentEditUrl(roomId));
+    }
+
+    private async Task HandleDeleteImage(long roomId, long imageId)
+    {
+        var result = await RoomSvc.DeleteImageWithPathAsync(roomId, imageId);
+        if (result.Success)
+        {
+            ImageStorage.Delete(result.Value);
+            if (HttpContext is not null)
+                FlashMessages.Set(HttpContext, "success", "Photo removed.");
+        }
+        else if (HttpContext is not null)
+        {
+            FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not remove photo.");
+        }
+
+        Nav.NavigateTo(CurrentEditUrl(roomId));
+    }
+
+    private string CurrentEditUrl(long roomId)
+        => SafeReturnUrl == "/admin/rooms"
+            ? $"/admin/rooms/{roomId}/edit"
+            : $"/admin/rooms/{roomId}/edit?returnUrl={Uri.EscapeDataString(SafeReturnUrl)}";
+
+    private static string ImageUrl(string relativePath)
+    {
+        var clean = relativePath.Replace('\\', '/').TrimStart('/');
+        return clean.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase)
+            ? $"/{clean}"
+            : $"/room-images/{clean}";
+    }
 
     public sealed class RoomFormModel
     {
+        [Range(1, long.MaxValue, ErrorMessage = "Please choose a valid room type.")]
         public long RoomTypeId { get; set; }
+
+        [Required(ErrorMessage = "Room number is required.")]
+        [StringLength(12, MinimumLength = 1, ErrorMessage = "Room number must be 1–12 characters.")]
+        [RegularExpression("^[A-Za-z0-9-]+$", ErrorMessage = "Use letters, digits, or hyphens only.")]
         public string RoomNumber { get; set; } = "";
+
+        [Range(1, 99, ErrorMessage = "Floor must be between 1 and 99.")]
         public int FloorNumber { get; set; } = 1;
-        public string Status { get; set; } = "Available";
+
+        [Required]
+        public string Status { get; set; } = RoomStatuses.Vacant;
     }
 }
