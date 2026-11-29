@@ -1,0 +1,76 @@
+﻿/* Design tokens + reset. Change colors, radius, font and weights here only. */
+:root {
+    /* Colors */
+    --color-primary: #b8ed00;
+    --color-primary-hover: #a5d400;
+    --color-accent: #b8ed00;
+    --color-accent-hover: #a5d400;
+    --color-on-primary: #171717;
+    --color-text: #171717;
+    --color-muted: #66706a;
+    --color-border: #e4e6e3;
+    --color-border-strong: #cfd3ce;
+    --color-surface: #f4f4f3;
+    --color-background: #ffffff;
+    --color-danger: #b42318;
+    --color-danger-bg: #fef3f2;
+    --color-danger-border: #f4c7c3;
+    /* Focus: dark green ring */
+    --color-focus-border: #0f2d1c;
+    --color-focus: rgba(15, 45, 28, 0.18);
+    /* Radius (Tailwind scale) */
+    --radius-btn: 0.375rem; /* rounded-md */
+    --radius-control: 0.375rem; /* rounded-md: inputs, alerts, nav links */
+    --radius-card: 0.5rem; /* rounded-lg: cards, panels */
+    --radius-pill: 999px; /* only for small dots/badges */
+    /* Sizing */
+    --control-height: 48px;
+    --sidebar-width: 248px;
+    /* Type */
+    --font-sans: "Neue Montreal", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --tracking-tight: -0.02em;
+    --weight-regular: 400; /* body text */
+    --weight-medium: 500; /* subtext, labels, buttons */
+    --weight-bold: 700; /* headers */
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-weight: var(--weight-regular);
+    color: var(--color-text);
+    background: var(--color-background);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, p {
+    margin: 0;
+}
+
+/* Headers are always bold */
+h1, h2, h3 {
+    font-weight: var(--weight-bold);
+    letter-spacing: var(--tracking-tight);
+}
+
+/* Reusable subtext class for any muted helper text */
+.subtext {
+    font-weight: var(--weight-medium);
+    color: var(--color-muted);
+}
+
+a {
+    color: var(--color-text);
+    text-underline-offset: 3px;
+}
+
+:focus-visible {
+    outline: 2px solid var(--color-focus-border);
+    outline-offset: 2px;
+}

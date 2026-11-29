@@ -1,0 +1,4 @@
+﻿@using Microsoft.AspNetCore.Authorization
+@using db1.Entities.Enums
+@layout stayv.Components.Layout.StaffLayout
+@attribute [Authorize(Roles = UserRoles.Admin + "," + UserRoles.FrontDesk)]

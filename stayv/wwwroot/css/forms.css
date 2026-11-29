@@ -1,0 +1,87 @@
+﻿.field label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+}
+
+.input {
+    width: 100%;
+    height: var(--control-height);
+    padding: 0 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    font: inherit;
+    font-weight: var(--weight-regular);
+    color: var(--color-text);
+    transition: background-color .15s, border-color .15s, box-shadow .15s;
+}
+
+    .input::placeholder {
+        color: #98a19b;
+    }
+
+    .input:hover {
+        border-color: var(--color-border-strong);
+    }
+
+    .input:focus {
+        outline: none;
+        background: var(--color-background);
+        border-color: var(--color-focus-border);
+        box-shadow: 0 0 0 4px var(--color-focus);
+    }
+
+    .input.invalid {
+        background: var(--color-background);
+        border-color: var(--color-danger);
+    }
+
+        .input.invalid:focus {
+            border-color: var(--color-danger);
+            box-shadow: 0 0 0 4px rgba(180, 35, 24, 0.15);
+        }
+
+.field-error, .validation-message {
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+    color: var(--color-danger);
+}
+
+.alert {
+    margin-bottom: 20px;
+    padding: 12px 14px;
+    border: 1px solid var(--color-danger-border);
+    border-radius: var(--radius-control);
+    background: var(--color-danger-bg);
+    color: #912018;
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+}
+
+.divider {
+    height: 1px;
+    margin: 28px 0;
+    background: var(--color-border);
+}
+
+.divider-text {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: auto;
+    margin: 4px 0;
+    background: none;
+    color: var(--color-muted);
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+}
+
+    .divider-text::before, .divider-text::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: var(--color-border);
+    }

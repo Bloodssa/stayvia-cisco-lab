@@ -4,16 +4,24 @@
 		<TargetFramework>net9.0</TargetFramework>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
-	</PropertyGroup>
+	  <UserSecretsId>76f4c927-cc05-46d7-abde-3bbd2979fd16</UserSecretsId>
+  </PropertyGroup>
 
 	<ItemGroup>
 		<PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
 		<PackageReference Include="Dapper" Version="2.1.89" />
-		<PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="9.0.14" />
+		<PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+
 	</ItemGroup>
 
 	<ItemGroup>
 	  <ProjectReference Include="..\Stayvia.Core\Stayvia.Core.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <Folder Include="wwwroot\fonts\" />
+	  <Folder Include="wwwroot\uploads\RoomImages\" />
 	</ItemGroup>
 
 </Project>

@@ -1,0 +1,113 @@
+﻿/* Guest-facing PublicLayout */
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--color-background);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.topbar-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: 68px;
+}
+
+/* Links + actions wrapper (row on desktop, dropdown on mobile) */
+.topbar-menu {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex: 1;
+    margin-left: 24px;
+}
+
+.topbar-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+    .topbar-actions form {
+        margin: 0;
+    }
+
+/* Menu button: hidden on desktop */
+.topbar-toggle {
+    display: none;
+}
+
+.toggle-close {
+    display: none;
+}
+
+/* Page body under the topbar */
+.public-main {
+    padding-block: 32px 64px;
+}
+
+/* ---------- Mobile ---------- */
+@media (max-width: 767px) {
+    .topbar-toggle {
+        display: inline-grid;
+    }
+
+    .topbar-menu {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        margin: 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 16px;
+        padding: 16px;
+        background: var(--color-background);
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    /* Open state */
+    .nav-toggle:checked ~ .topbar .topbar-menu {
+        display: flex;
+    }
+
+    .nav-toggle:checked ~ .topbar .toggle-open {
+        display: none;
+    }
+
+    .nav-toggle:checked ~ .topbar .toggle-close {
+        display: block;
+    }
+
+    .topbar-links {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .topbar-actions {
+        flex-direction: column;
+        align-items: stretch;
+        padding-top: 16px;
+        border-top: 1px solid var(--color-border);
+    }
+
+        .topbar-actions .btn-outline,
+        .topbar-actions .btn-lime {
+            width: 100%;
+            height: 44px;
+        }
+
+    .public-main {
+        padding-block: 24px 48px;
+    }
+}

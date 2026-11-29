@@ -1,0 +1,11 @@
+﻿<NavLink class="nav-item" href="@Href" Match="@Match">
+    <span class="nav-icon"><Icon Name="@IconName" Size="17" /></span>
+    <span class="nav-text">@Text</span>
+</NavLink>
+
+@code {
+    [Parameter, EditorRequired] public string Href { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter, EditorRequired] public string IconName { get; set; } = "";
+    [Parameter] public NavLinkMatch Match { get; set; } = NavLinkMatch.Prefix;
+}

@@ -1,0 +1,21 @@
+﻿@page "/frontdesk"
+
+<PageTitle>Front desk · Stayvia</PageTitle>
+
+<PageHeader Title="Front desk" Subtitle="Today's arrivals, departures and requests.">
+    <Actions>
+        <a class="btn-lime" href="/frontdesk/reservations/new">New reservation</a>
+    </Actions>
+</PageHeader>
+
+<div class="stat-grid">
+    <StatCard Label="Arrivals today" Value="—" />
+    <StatCard Label="Departures today" Value="—" />
+    <StatCard Label="In-house guests" Value="—" />
+    <StatCard Label="Pending service requests" Value="—" />
+</div>
+
+<section class="panel">
+    <h2>Today's arrivals</h2>
+    <p class="empty-state">No arrivals scheduled.</p>
+</section>

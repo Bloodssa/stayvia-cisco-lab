@@ -1,0 +1,51 @@
+﻿using db1.Data;
+using db1.Repositories.Implementation;
+using db1.Repositories.Interfaces;
+using db1.Services.Implementation;
+using db1.Services.Interfaces;
+using Stayvia.Core.Security;
+using Stayvia.Core.Services.Implementation;
+using db1.Helpers;
+using stayv.Security;
+
+namespace stayv.Extensions
+{
+    public static class ServiceCollectionExtensions
+    {
+        public static IServiceCollection AddStayviaServices(this IServiceCollection services, IConfiguration config)
+        {
+            string connectionString = config.GetConnectionString("Default")
+                ?? throw new InvalidOperationException("Missing ConnectionStrings:Default in appsettings.json.");
+            string imageFolder = config["RoomImages:Folder"]
+                ?? throw new InvalidOperationException("Missing RoomImages:Folder in appsettings.json.");
+
+            // infrastructure
+            services.AddSingleton<ISqlConnectionFactory>(new SqlConnectionFactory(connectionString));
+            services.AddSingleton<IPasswordHasher, PasswordHasher>();
+            services.AddSingleton<IRoomImageStorage>(new RoomImageStorage(imageFolder));
+
+            // per-visitor user (NOT a singleton)
+            services.AddHttpContextAccessor();
+            services.AddScoped<ICurrentUser, BlazorCurrentUser>();
+
+            // repositories
+            services.AddTransient<IUserRepository, UserRepository>();
+            services.AddTransient<IRoomTypeRepository, RoomTypeRepository>();
+            services.AddTransient<IRoomImageRepository, RoomImageRepository>();
+            services.AddTransient<IRoomRepository, RoomRepository>();
+            services.AddTransient<IServiceCatalogRepository, ServiceCatalogRepository>();
+            services.AddTransient<IReservationRepository, ReservationRepository>();
+            services.AddTransient<IPaymentRepository, PaymentRepository>();
+
+            // services
+            services.AddTransient<IAuthService, AuthService>();
+            services.AddTransient<IRoomTypeService, RoomTypeService>();
+            services.AddTransient<IRoomService, RoomService>();
+            services.AddTransient<IReservationService, ReservationService>();
+            services.AddTransient<IPaymentService, PaymentService>();
+            services.AddTransient<IServiceCatalogService, ServiceCatalogService>();
+
+            return services;
+        }
+    }
+}

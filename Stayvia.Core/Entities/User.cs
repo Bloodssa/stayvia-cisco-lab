@@ -1,0 +1,19 @@
+namespace db1.Entities
+{
+    /// <summary>
+    /// Represents a user (Guest, FrontDesk, or Admin) in the system
+    /// Guests are users with Role = "Guest"
+    /// </summary>
+    public class User
+    {
+        public long UserId { get; set; }
+        public string? GoogleId { get; set; }
+        public string FullName { get; set; } = string.Empty;
+        public string Username { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public string Role { get; set; } = "Guest"; // Guest, FrontDesk, Admin
+        public string ContactNumber { get; set; } = string.Empty;
+        public string Address { get; set; } = string.Empty;
+    }
+}

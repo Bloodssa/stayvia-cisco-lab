@@ -1,0 +1,92 @@
+﻿/* Small buttons (topbar, page actions) */
+.btn-outline, .btn-lime {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px;
+    border-radius: var(--radius-btn);
+    font: inherit;
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color .15s, border-color .15s;
+}
+
+.btn-outline {
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-background);
+}
+
+    .btn-outline:hover {
+        background: var(--color-surface);
+    }
+
+.btn-lime {
+    border: 1px solid transparent;
+    background: var(--color-accent);
+}
+
+    .btn-lime:hover {
+        background: var(--color-accent-hover);
+    }
+
+/* Big full-width buttons (auth forms) */
+.btn-primary, .btn-google {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: var(--control-height);
+    padding: 0 18px;
+    border-radius: var(--radius-btn);
+    font: inherit;
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color .15s, border-color .15s;
+}
+
+.btn-primary {
+    justify-content: space-between;
+    border: 1px solid transparent;
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+    .btn-primary:hover {
+        background: var(--color-primary-hover);
+    }
+
+.btn-google {
+    justify-content: center;
+    gap: 10px;
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-background);
+    color: var(--color-text);
+}
+
+    .btn-google:hover {
+        background: var(--color-surface);
+    }
+
+/* Square icon-only button (menu / close) */
+.icon-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-btn);
+    background: var(--color-background);
+    color: var(--color-text);
+    cursor: pointer;
+    transition: background-color .15s;
+}
+
+    .icon-btn:hover {
+        background: var(--color-surface);
+    }

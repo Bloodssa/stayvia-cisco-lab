@@ -1,0 +1,76 @@
+﻿@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Routing
+@using db1.Entities.Enums
+
+@* Hidden checkbox: checked = drawer open (mobile only) *@
+<input type="checkbox" id="staff-nav" class="nav-toggle" aria-hidden="true" tabindex="-1" />
+
+<div class="staff-shell">
+
+    @* Mobile top bar (hidden on desktop) *@
+    <header class="staff-mobilebar">
+        <a class="brand" href="/"><BrandMark /><span>Stayvia</span></a>
+        <label for="staff-nav" class="icon-btn" aria-label="Open menu">
+            <Icon Name="menu" />
+        </label>
+    </header>
+
+    <aside class="sidebar">
+        <div class="sidebar-head">
+            <a class="brand" href="/"><BrandMark /><span>Stayvia</span></a>
+            <label for="staff-nav" class="icon-btn sidebar-close" aria-label="Close menu">
+                <Icon Name="x" />
+            </label>
+        </div>
+
+        @* Admin AND FrontDesk see daily operations *@
+        <AuthorizeView Roles="@StaffRoles">
+            <nav class="sidebar-section" aria-label="Operations">
+                <div class="sidebar-label">Front desk</div>
+                <NavItem Href="/frontdesk" Text="Dashboard" IconName="home" Match="NavLinkMatch.All" />
+                <NavItem Href="/frontdesk/reservations" Text="Reservations" IconName="calendar" />
+                <NavItem Href="/frontdesk/arrivals" Text="Arrivals & departures" IconName="arrivals" />
+                <NavItem Href="/frontdesk/payments" Text="Payments" IconName="card" />
+                <NavItem Href="/frontdesk/service-requests" Text="Service requests" IconName="bell" />
+            </nav>
+        </AuthorizeView>
+
+        @* Only Admin sees master data + reports *@
+        <AuthorizeView Roles="@UserRoles.Admin">
+            <nav class="sidebar-section" aria-label="Management">
+                <div class="sidebar-label">Management</div>
+                <NavItem Href="/admin" Text="Overview" IconName="grid" Match="NavLinkMatch.All" />
+                <NavItem Href="/admin/rooms" Text="Rooms" IconName="bed" />
+                <NavItem Href="/admin/room-types" Text="Room types" IconName="layers" />
+                <NavItem Href="/admin/seasonal-rates" Text="Seasonal rates" IconName="tag" />
+                <NavItem Href="/admin/services" Text="Services" IconName="concierge" />
+                <NavItem Href="/admin/users" Text="Users" IconName="users" />
+                <NavItem Href="/admin/reports" Text="Reports" IconName="chart" />
+            </nav>
+        </AuthorizeView>
+
+        <AuthorizeView>
+            <div class="sidebar-foot">
+                <div class="sidebar-user">
+                    <strong>@(context.User.FindFirst("full_name")?.Value ?? context.User.Identity?.Name)</strong>
+                    <span>@(context.User.IsInRole(UserRoles.Admin) ? "Administrator" : "Front desk")</span>
+                </div>
+                <LogoutButton />
+            </div>
+        </AuthorizeView>
+    </aside>
+
+    @* Click outside the drawer to close it *@
+    <label for="staff-nav" class="sidebar-backdrop" aria-hidden="true"></label>
+
+    <main class="staff-main">
+        <div class="container staff-content">
+            @Body
+        </div>
+    </main>
+</div>
+
+@code {
+    private const string StaffRoles = UserRoles.Admin + "," + UserRoles.FrontDesk;
+}

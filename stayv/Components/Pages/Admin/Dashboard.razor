@@ -1,0 +1,22 @@
+﻿@page "/admin"
+
+<PageTitle>Overview · Stayvia</PageTitle>
+
+<PageHeader Title="Overview" Subtitle="Occupancy, reservations and revenue at a glance.">
+    <Actions>
+        <a class="btn-outline" href="/admin/reports">Reports</a>
+        <a class="btn-lime" href="/admin/rooms">Manage rooms</a>
+    </Actions>
+</PageHeader>
+
+<div class="stat-grid">
+    <StatCard Label="Occupancy today" Value="—" Hint="Rooms occupied / total" />
+    <StatCard Label="Reservations this month" Value="—" />
+    <StatCard Label="Revenue this month" Value="—" />
+    <StatCard Label="Outstanding balances" Value="—" />
+</div>
+
+<section class="panel">
+    <h2>Revenue by room type</h2>
+    <p class="empty-state">No data yet.</p>
+</section>

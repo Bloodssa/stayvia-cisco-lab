@@ -2,15 +2,21 @@
 @using Microsoft.AspNetCore.Components.Authorization
 
 <header class="topbar">
-    <nav class="topbar-inner">
-        <a href="/" class="topbar-brand">
-            <svg viewBox="40 33 100 134" role="img" aria-label="Stayvia logo">
+    <nav class="topbar-inner" aria-label="Primary">
+        <a href="/" class="topbar-brand" aria-label="Stayvia home">
+            <svg viewBox="40 33 100 134" role="img" aria-hidden="true">
                 <path d="M45 163 V83 A45 45 0 0 1 135 83 V163 Z" fill="#171717" />
                 <path d="M70 159 C70 138 110 142 110 114" fill="none" stroke="#C8E61A" stroke-width="8" stroke-linecap="round" />
                 <circle cx="110" cy="92" r="9" fill="#C8E61A" />
             </svg>
             <span>Stayvia</span>
         </a>
+
+        <ul class="topbar-links">
+            <li><a href="/">Home</a></li>
+            <li><a href="/hotels">Hotels</a></li>
+            <li><a href="/bookings">My bookings</a></li>
+        </ul>
 
         <div class="topbar-actions">
             <AuthorizeView>
@@ -29,3 +35,13 @@
 </header>
 
 <main>@Body</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss" role="button" aria-label="Dismiss">&#128473;</span>
+</div>
+
+<AuthorizeView Roles="@($"{UserRoles.Admin},{UserRoles.FrontDesk}")" Context="staff">
+    <a class="btn-lime" href="@(staff.User.IsInRole(UserRoles.Admin) ? "/admin" : "/frontdesk")">Dashboard</a>
+</AuthorizeView>

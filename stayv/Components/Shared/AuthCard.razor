@@ -1,7 +1,7 @@
-﻿<div class="auth-page">
-    <div class="auth-card">
-        <a href="/" class="auth-brand">
-            <svg viewBox="40 33 100 134" role="img" aria-label="Stayvia logo">
+﻿<main class="auth-page">
+    <section class="auth-card @(Wide ? "auth-card-wide" : null)" aria-labelledby="auth-title">
+        <a href="/" class="auth-brand" aria-label="Stayvia home">
+            <svg viewBox="40 33 100 134" role="img" aria-hidden="true">
                 <path d="M45 163 V83 A45 45 0 0 1 135 83 V163 Z" fill="#171717" />
                 <path d="M70 159 C70 138 110 142 110 114" fill="none" stroke="#C8E61A" stroke-width="8" stroke-linecap="round" />
                 <circle cx="110" cy="92" r="9" fill="#C8E61A" />
@@ -11,7 +11,7 @@
 
         @if (!string.IsNullOrEmpty(Title))
         {
-            <h1>@Title</h1>
+            <h1 id="auth-title">@Title</h1>
         }
 
         @if (!string.IsNullOrEmpty(Subtitle))
@@ -20,11 +20,12 @@
         }
 
         @ChildContent
-    </div>
-</div>
+    </section>
+</main>
 
 @code {
     [Parameter] public string? Title { get; set; }
     [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public bool Wide { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 }

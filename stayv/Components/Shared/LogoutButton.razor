@@ -1,0 +1,10 @@
+﻿<form method="post" action="/auth/logout" data-enhance="false">
+    <button type="submit" class="@Class">
+        <Icon Name="logout" Size="16" />
+        <span>Log out</span>
+    </button>
+</form>
+
+@code {
+    [Parameter] public string Class { get; set; } = "btn-outline";
+}

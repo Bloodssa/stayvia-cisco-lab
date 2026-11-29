@@ -2,7 +2,11 @@
 @layout AuthLayout
 @using Microsoft.AspNetCore.Authentication
 @using Microsoft.AspNetCore.Authentication.Cookies
-@inject AuthService Auth
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Services.Interfaces
+@using stayv.Security
+@inject IAuthService Auth
 @inject NavigationManager Nav
 
 <PageTitle>Log in | Stayvia</PageTitle>
@@ -10,25 +14,25 @@
 <AuthCard Title="Welcome back" Subtitle="Sign in to manage your hotel stays">
     @if (!string.IsNullOrEmpty(message))
     {
-        <div class="alert">@message</div>
+        <div class="alert" role="alert">@message</div>
     }
 
     <EditForm Model="Input" FormName="login" method="post" OnValidSubmit="LoginUser" class="auth-form">
         <DataAnnotationsValidator />
 
-        <FormField Id="login" Label="Email or username" Placeholder="name@email.com"
-                   AutoComplete="username" @bind-Value="Input.Login" />
+        <FormField Id="login" Label="Email or username" Placeholder="name@email.com" AutoComplete="username" @bind-Value="Input.Login" />
 
-        <FormField Id="password" Label="Password" Type="password" Placeholder="********"
-                   AutoComplete="current-password" @bind-Value="Input.Password" />
+        <FormField Id="password" Label="Password" Type="password" Placeholder="Enter your password" AutoComplete="current-password" @bind-Value="Input.Password" />
 
         <button type="submit" class="btn-primary">
             <span>Log in</span>
             <span aria-hidden="true">&rarr;</span>
         </button>
-    </EditForm>
 
-    <div class="divider"></div>
+        <div class="divider divider-text" role="separator"><span>or continue with</span></div>
+
+        <GoogleButton />
+    </EditForm>
 
     <p class="auth-foot">
         Don't have an account yet? <a href="/register">Sign up</a>
@@ -37,9 +41,7 @@
 
 @code {
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
-
     [SupplyParameterFromForm] private LoginInput Input { get; set; } = new();
-
     [SupplyParameterFromQuery(Name = "error")] private string? ExternalError { get; set; }
 
     private string? message;
@@ -52,19 +54,28 @@
 
     private async Task LoginUser()
     {
-        var user = await Auth.LoginAsync(Input.Login!, Input.Password!);
+        var result = await Auth.LoginAsync(new LoginRequest(Input.Login!, Input.Password!));
 
-        if (user is null)
+        if (!result.Success)
         {
             Input.Password = "";
-            message = "Invalid email/username or password.";
+            message = result.Error;
             return;
         }
 
+        var user = result.Value!;
+
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
-            AuthService.CreatePrincipal(user));
+            AuthClaims.CreatePrincipal(user));
 
-        Nav.NavigateTo("/");
+        var destination = user.Role switch
+        {
+            UserRoles.Admin     => "/admin",
+            UserRoles.FrontDesk => "/frontdesk",
+            _                   => "/"
+        };
+
+        Nav.NavigateTo(destination);
     }
 }
