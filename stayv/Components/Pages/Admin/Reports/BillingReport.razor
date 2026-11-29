@@ -1,12 +1,11 @@
 @page "/admin/reports/billing"
 @using db1.Entities.Dto
 @using db1.Services.Interfaces
-@inject MockStore Store
-@inject IRoomService RoomSvc
+@inject IStayService StaySvc
 
 <PageTitle>Billing statement report · Stayvia</PageTitle>
 
-<PageHeader Title="Reservation / billing statement" Subtitle="@(Selected is null ? "Select a reservation" : $"Statement for #{Selected.reservation_id}")">
+<PageHeader Title="Reservation / billing statement" Subtitle="@(_bill is null ? "Select a reservation" : $"Statement for #{_bill.Reservation.ReservationId}")">
     <Actions>
         <a class="btn-outline" href="/admin/reports">All reports</a>
         <a class="btn-outline" href="/admin/reports/billing?reservationId=@SelectedId&export=pdf">
@@ -22,35 +21,30 @@
 
 @if (Export == "pdf")
 {
-    <div class="alert alert-success no-print" role="status">PDF export queued for Reservation #@SelectedId (UI mock only).</div>
+    <div class="alert alert-success no-print" role="status">PDF export queued for Reservation #@SelectedId (UI preview).</div>
 }
 
 <FilterBar Action="/admin/reports/billing" ResetHref="/admin/reports/billing">
     <div class="field">
         <label for="bill-res">Reservation</label>
         <select id="bill-res" name="reservationId" class="input">
-            @foreach (var r in Store.Reservations)
+            @foreach (var r in _reservations)
             {
-                var g = Store.GetUser(r.user_id);
-                <option value="@r.reservation_id" selected="@(SelectedId == r.reservation_id)">
-                    #@r.reservation_id · @(g?.full_name ?? "Guest") (@r.status)
+                <option value="@r.ReservationId" selected="@(SelectedId == r.ReservationId)">
+                    #@r.ReservationId · @r.GuestName (@StatusLabels.Reservation(r.Status))
                 </option>
             }
         </select>
     </div>
 </FilterBar>
 
-@if (Selected is not null)
+@if (_bill is not null)
 {
-    var guest = Store.GetUser(Selected.user_id);
-    var room = _rooms.FirstOrDefault(r => r.RoomId == Selected.room_id);
-    var paid = Store.GetPaidAmount(Selected.reservation_id);
-    var balance = Store.GetBalance(Selected);
-
+    var r = _bill.Reservation;
     <div class="stat-grid">
-        <StatCard Label="Total charges" Value="@Format.Money(Selected.total_amount)" Hint="@($"Room {room?.RoomNumber} · {Store.GetNights(Selected)} night(s)")" />
-        <StatCard Label="Total paid" Value="@Format.Money(paid)" Hint="@($"{Payments.Count} payment(s)")" />
-        <StatCard Label="Balance due" Value="@Format.Money(balance)" Hint="@(guest?.full_name ?? "Guest")" />
+        <StatCard Label="Total charges" Value="@Format.Money(_bill.GrandTotal)" Hint="@($"Room {r.RoomNumber} · {r.Nights} night(s)")" />
+        <StatCard Label="Total paid" Value="@Format.Money(_bill.TotalPaid)" Hint="@($"{_bill.Payments.Count} payment(s)")" />
+        <StatCard Label="Balance due" Value="@Format.Money(Math.Max(0m, _bill.Balance))" Hint="@r.GuestName" />
     </div>
 
     <div class="table-wrap">
@@ -64,7 +58,7 @@
                 </tr>
             </thead>
             <tbody>
-                @if (Payments.Count == 0)
+                @if (_bill.Payments.Count == 0)
                 {
                     <tr>
                         <td colspan="4" class="empty-state">No payments recorded for this reservation.</td>
@@ -72,13 +66,13 @@
                 }
                 else
                 {
-                    @foreach (var p in Payments)
+                    @foreach (var p in _bill.Payments)
                     {
                         <tr>
-                            <td>@Format.Date(p.payment_date)</td>
-                            <td>@p.payment_name</td>
-                            <td>@p.payment_method</td>
-                            <td class="num">@Format.Money(p.amount_paid)</td>
+                            <td>@Format.Date(p.PaymentDate)</td>
+                            <td>@p.PaymentName</td>
+                            <td>@StatusLabels.PaymentMethod(p.PaymentMethod)</td>
+                            <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(p.AmountPaid)</td>
                         </tr>
                     }
                 }
@@ -91,23 +85,22 @@
     [SupplyParameterFromQuery(Name = "reservationId")] public long? ReservationId { get; set; }
     [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
 
-    private IReadOnlyList<RoomListItem> _rooms = [];
+    private IReadOnlyList<ReservationRowDto> _reservations = [];
+    private ReservationBill? _bill;
+
+    private long SelectedId => ReservationId ?? (_reservations.Count > 0 ? _reservations[0].ReservationId : 0);
 
     protected override async Task OnInitializedAsync()
     {
-        var result = await RoomSvc.GetAllAsync();
-        if (result.Success && result.Value is not null)
+        var listRes = await StaySvc.SearchAsync(new ReservationQuery(Page: 1, PageSize: 100));
+        if (listRes.Success && listRes.Value is not null)
+            _reservations = listRes.Value.Items;
+
+        if (SelectedId > 0)
         {
-            _rooms = result.Value;
+            var billRes = await StaySvc.GetBillAsync(SelectedId);
+            if (billRes.Success)
+                _bill = billRes.Value;
         }
     }
-
-    private long SelectedId => ReservationId ?? Store.Reservations[0].reservation_id;
-    private ReservationRow? Selected => Store.GetReservation(SelectedId);
-
-    private IReadOnlyList<PaymentRow> Payments => Store.Payments
-        .Where(p => p.reservation_id == SelectedId)
-        .OrderBy(p => p.payment_date)
-        .ToList();
 }
-

@@ -1,82 +1,115 @@
-@page "/frontdesk/reservations/{Id:int}"
-@using db1.Entities
+@page "/frontdesk/reservations/{Id:long}"
 @using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Helpers
 @using db1.Services.Interfaces
-@inject MockStore Store
-@inject IRoomTypeService RoomTypeSvc
+@using Stayvia.Core.Security
+@using stayv.Security
+@inject IStayService StaySvc
+@inject IServiceRequestService ServiceRequestSvc
+@inject IPaymentService PaymentSvc
 @inject IRoomService RoomSvc
 @inject IHotelServiceService ServiceSvc
-@inject IPricingService PricingSvc
+@inject ICurrentUser CurrentUser
+@inject TimeProvider Clock
 @inject NavigationManager Nav
 
 <PageTitle>Reservation #@Id · Stayvia</PageTitle>
 
-@if (Reservation is null)
+@if (_bill is null)
 {
     <PageHeader Title="Reservation not found" Subtitle="This booking does not exist.">
         <Actions>
             <a class="btn-outline" href="/frontdesk/reservations">Back to reservations</a>
         </Actions>
     </PageHeader>
-    <EmptyState IconName="calendar" Title="No matching reservation" Text="Check the reservation number and try again." />
+    <EmptyState IconName="calendar" Title="No matching reservation" Text="@(_loadError ?? "Check the reservation number and try again.")" />
 }
 else
 {
-    <PageHeader Title="@($"Reservation #{Reservation.reservation_id}")" Subtitle="@($"Booked {Format.Date(Reservation.date_booked)} · Billing statement")">
+    var r = _bill.Reservation;
+    bool canCheckIn = r.Status == ReservationStatuses.Confirmed && Today >= r.CheckInDate && Today < r.CheckOutDate;
+    bool canCheckOut = r.Status == ReservationStatuses.CheckedIn && _bill.Balance <= 0;
+
+    <PageHeader Title="@($"Reservation #{r.ReservationId}")" Subtitle="@($"Booked {Format.Date(r.DateBooked)} · Billing statement")">
         <Actions>
-            <StatusBadge Status="@Reservation.status" />
-            @if (Reservation.status == "Pending")
+            <StatusBadge Status="@r.Status" />
+
+            @if (r.Status == ReservationStatuses.Pending)
             {
-                <a class="btn-lime" href="/frontdesk/reservations/@Id?action=confirm">Confirm</a>
+                <form method="post" @formname="confirm-res" @onsubmit="HandleConfirm" style="display:inline;">
+                    <AntiforgeryToken />
+                    <button type="submit" class="btn-lime">Confirm</button>
+                </form>
+                <a class="btn-outline" href="/frontdesk/reservations/@Id?modal=edit">Edit stay</a>
+                <a class="btn-ghost-danger" href="/frontdesk/reservations/@Id?modal=cancel">Cancel</a>
             }
-            @if (Reservation.status is "Pending" or "Confirmed")
+            else if (r.Status == ReservationStatuses.Confirmed)
             {
-                <a class="btn-outline" href="/frontdesk/reservations/@Id?action=checkin">Check in</a>
+                if (canCheckIn)
+                {
+                    <form method="post" @formname="checkin-res" @onsubmit="HandleCheckIn" style="display:inline;">
+                        <AntiforgeryToken />
+                        <button type="submit" class="btn-lime">Check in</button>
+                    </form>
+                }
+                else
+                {
+                    <button type="button" class="btn-lime" disabled title="Available from @Format.Date(r.CheckInDate)">Check in</button>
+                }
+                <a class="btn-outline" href="/frontdesk/reservations/@Id?modal=payment">Record payment</a>
+                <a class="btn-outline" href="/frontdesk/reservations/@Id?modal=service">Add service</a>
+                <a class="btn-outline" href="/frontdesk/reservations/@Id?modal=edit">Edit stay</a>
+                <a class="btn-ghost-danger" href="/frontdesk/reservations/@Id?modal=cancel">Cancel</a>
             }
-            @if (Reservation.status == "Checked-in")
+            else if (r.Status == ReservationStatuses.CheckedIn)
             {
-                <a class="btn-outline" href="/frontdesk/reservations/@Id?action=checkout">Check out</a>
+                <a class="btn-outline" href="/frontdesk/reservations/@Id?modal=payment">Record payment</a>
+                <a class="btn-outline" href="/frontdesk/reservations/@Id?modal=service">Add service</a>
+                if (canCheckOut)
+                {
+                    <a class="btn-lime" href="/frontdesk/reservations/@Id?modal=checkout">Check out</a>
+                }
+                else
+                {
+                    <button type="button" class="btn-lime" disabled title="Record remaining @Format.Money(_bill.Balance) before checking out">Check out</button>
+                }
             }
-            @if (Reservation.status is "Pending" or "Confirmed")
-            {
-                <a class="btn-outline btn-danger-outline" href="/frontdesk/reservations/@Id?action=cancel">Cancel</a>
-            }
-            <a class="btn-lime" href="/frontdesk/payments/new?reservationId=@Reservation.reservation_id">Record payment</a>
-            <a class="btn-outline" href="/frontdesk/service-requests">Add service</a>
-            <button type="button" class="btn-outline" onclick="window.print()">
-                <Icon Name="printer" Size="16" />
-                <span>Print / PDF</span>
-            </button>
+
+            <a class="btn-outline" href="/frontdesk/reservations">All reservations</a>
         </Actions>
     </PageHeader>
 
-    @if (!string.IsNullOrWhiteSpace(Notice))
+    @if (r.Status == ReservationStatuses.CheckedIn && _bill.Balance > 0)
     {
-        <div class="alert alert-success no-print" role="status">
-            Reservation #@Reservation.reservation_id updated: <strong>@Notice</strong>.
+        <div class="alert" role="status" style="margin-bottom: 16px;">
+            Record the remaining <strong>@Format.Money(_bill.Balance)</strong> before checking out.
         </div>
     }
 
     <div class="dash-grid">
         <section class="panel">
-            <h2>Guest info</h2>
+            <h2>Guest details</h2>
             <div class="summary-rows">
                 <div class="summary-row">
                     <span class="subtext">Full name</span>
-                    <strong>@(Guest?.full_name ?? "—")</strong>
+                    <strong>@r.GuestName</strong>
                 </div>
                 <div class="summary-row">
                     <span class="subtext">Email</span>
-                    <span>@(Guest?.email ?? "—")</span>
+                    <span>@r.GuestEmail</span>
                 </div>
                 <div class="summary-row">
                     <span class="subtext">Contact</span>
-                    <span>@(Guest?.contact_number ?? "—")</span>
+                    <span>@r.GuestContact</span>
                 </div>
-                <div class="summary-row">
-                    <span class="subtext">Address</span>
-                    <span>@(Guest?.address ?? "—")</span>
-                </div>
+                @if (!string.IsNullOrWhiteSpace(r.Notes))
+                {
+                    <div class="summary-row">
+                        <span class="subtext">Notes</span>
+                        <span>@r.Notes</span>
+                    </div>
+                }
             </div>
         </section>
 
@@ -85,27 +118,24 @@ else
             <div class="summary-rows">
                 <div class="summary-row">
                     <span class="subtext">Room</span>
-                    <strong>Room @(Room?.RoomNumber ?? "—") · @(RoomType?.Name ?? "")</strong>
+                    <strong>Room @r.RoomNumber · @r.RoomTypeName</strong>
                 </div>
                 <div class="summary-row">
                     <span class="subtext">Check-in</span>
-                    <span>@Format.Date(Reservation.check_in_date)</span>
+                    <span>@Format.Date(r.CheckInDate)</span>
                 </div>
                 <div class="summary-row">
                     <span class="subtext">Check-out</span>
-                    <span>@Format.Date(Reservation.check_out_date)</span>
+                    <span>@Format.Date(r.CheckOutDate) (@r.Nights night(s))</span>
                 </div>
                 <div class="summary-row">
-                    <span class="subtext">Nights / Guests</span>
-                    <span>@Nights night(s) · @Reservation.NumGuests guest(s)</span>
+                    <span class="subtext">Guests</span>
+                    <span>@r.NumGuests</span>
                 </div>
-                @if (!string.IsNullOrWhiteSpace(Reservation.Notes))
-                {
-                    <div class="summary-row">
-                        <span class="subtext">Guest note</span>
-                        <span>@Reservation.Notes</span>
-                    </div>
-                }
+                <div class="summary-row">
+                    <span class="subtext">Booked on</span>
+                    <span>@Format.Date(r.DateBooked)</span>
+                </div>
             </div>
         </section>
     </div>
@@ -118,17 +148,17 @@ else
                     <thead>
                         <tr>
                             <th scope="col">Date</th>
-                            <th scope="col">Room &amp; rate</th>
+                            <th scope="col">Rate applied</th>
                             <th scope="col" class="num">Amount</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var night in NightBreakdown)
+                        @foreach (var night in _bill.Nights)
                         {
                             <tr>
                                 <td>@Format.Date(night.Date)</td>
-                                <td>Room @(Room?.RoomNumber) · @night.Kind</td>
-                                <td class="num">@Format.Money(night.Rate)</td>
+                                <td>Room @r.RoomNumber · @night.Kind</td>
+                                <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(night.Rate)</td>
                             </tr>
                         }
                     </tbody>
@@ -137,10 +167,17 @@ else
         </section>
 
         <section class="panel">
-            <h2>Services</h2>
-            @if (Services.Count == 0)
+            <div class="panel-head">
+                <h2>Add-on services</h2>
+                @if (r.Status is ReservationStatuses.Confirmed or ReservationStatuses.CheckedIn)
+                {
+                    <a class="btn-outline btn-sm" href="/frontdesk/reservations/@Id?modal=service">Add service</a>
+                }
+            </div>
+
+            @if (_bill.AddOns.Count == 0)
             {
-                <p class="empty-state">No add-on services recorded for this reservation.</p>
+                <EmptyState IconName="concierge" Title="No add-on services" Text="No services have been requested for this stay." />
             }
             else
             {
@@ -155,14 +192,13 @@ else
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var item in Services)
+                            @foreach (var item in _bill.AddOns)
                             {
-                                var svc = _services.FirstOrDefault(s => s.ServiceId == item.service_id);
                                 <tr>
-                                    <td>@(svc?.Name ?? "Service")</td>
-                                    <td class="num">@item.quantity</td>
-                                    <td><StatusBadge Status="@item.status" /></td>
-                                    <td class="num">@Format.Money(item.subtotal)</td>
+                                    <td>@item.ServiceName</td>
+                                    <td class="num">@item.Quantity</td>
+                                    <td><StatusBadge Status="@item.Status" /></td>
+                                    <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(item.Subtotal)</td>
                                 </tr>
                             }
                         </tbody>
@@ -172,10 +208,17 @@ else
         </section>
 
         <section class="panel">
-            <h2>Payments</h2>
-            @if (Payments.Count == 0)
+            <div class="panel-head">
+                <h2>Payments</h2>
+                @if (r.Status is ReservationStatuses.Confirmed or ReservationStatuses.CheckedIn or ReservationStatuses.CheckedOut && _bill.Balance > 0)
+                {
+                    <a class="btn-outline btn-sm" href="/frontdesk/reservations/@Id?modal=payment">Record payment</a>
+                }
+            </div>
+
+            @if (_bill.Payments.Count == 0)
             {
-                <p class="empty-state">No payments recorded yet.</p>
+                <EmptyState IconName="card" Title="No payments recorded" Text="Payments applied to this reservation will appear here." />
             }
             else
             {
@@ -186,17 +229,32 @@ else
                                 <th scope="col">Date</th>
                                 <th scope="col">Type</th>
                                 <th scope="col">Method</th>
-                                <th scope="col" class="num">Amount paid</th>
+                                <th scope="col" class="num">Amount</th>
+                                @if (IsAdmin && r.Status != ReservationStatuses.CheckedOut)
+                                {
+                                    <th scope="col" class="actions-col">Remove</th>
+                                }
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var p in Payments)
+                            @foreach (var p in _bill.Payments)
                             {
                                 <tr>
-                                    <td>@Format.Date(p.payment_date)</td>
-                                    <td>@p.payment_name</td>
-                                    <td>@p.payment_method</td>
-                                    <td class="num">@Format.Money(p.amount_paid)</td>
+                                    <td>@Format.Date(p.PaymentDate)</td>
+                                    <td>@p.PaymentName</td>
+                                    <td>@StatusLabels.PaymentMethod(p.PaymentMethod)</td>
+                                    <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(p.AmountPaid)</td>
+                                    @if (IsAdmin && r.Status != ReservationStatuses.CheckedOut)
+                                    {
+                                        <td class="actions-col">
+                                            <form method="post"
+                                                  @formname="@($"del-pay-{p.PaymentId}")"
+                                                  @onsubmit="() => HandleDeletePayment(p.PaymentId)">
+                                                <AntiforgeryToken />
+                                                <button type="submit" class="btn-ghost-danger btn-sm">Delete</button>
+                                            </form>
+                                        </td>
+                                    }
                                 </tr>
                             }
                         </tbody>
@@ -209,95 +267,344 @@ else
             <h2>Statement totals</h2>
             <div class="summary-rows">
                 <div class="summary-row muted">
-                    <span>Total charges</span>
-                    <span>@Format.Money(Reservation.total_amount)</span>
+                    <span>Room charges</span>
+                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.RoomCharges)</span>
+                </div>
+                <div class="summary-row muted">
+                    <span>Approved add-ons</span>
+                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.ApprovedAddOns)</span>
+                </div>
+                <div class="summary-row">
+                    <strong>Grand total</strong>
+                    <strong style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.GrandTotal)</strong>
                 </div>
                 <div class="summary-row muted">
                     <span>Total paid</span>
-                    <span>@Format.Money(PaidAmount)</span>
+                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.TotalPaid)</span>
                 </div>
                 <div class="summary-row total">
-                    <span>Remaining balance</span>
-                    <span>@Format.Money(Balance)</span>
+                    <span>@(_bill.Balance < 0 ? "Overpaid" : "Remaining balance")</span>
+                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Abs(_bill.Balance))</span>
                 </div>
             </div>
         </section>
     </div>
+
+    @if (Modal == "payment")
+    {
+        <Modal Title="Record payment" Description="Apply a deposit, partial, or final payment." CloseHref="@($"/frontdesk/reservations/{Id}")" Size="sm">
+            <ChildContent>
+                <div class="summary-rows" style="margin-top: 0; margin-bottom: 14px;">
+                    <div class="summary-row muted">
+                        <span>Grand total</span>
+                        <span style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.GrandTotal)</span>
+                    </div>
+                    <div class="summary-row muted">
+                        <span>Already paid</span>
+                        <span style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.TotalPaid)</span>
+                    </div>
+                    <div class="summary-row total">
+                        <span>Balance</span>
+                        <span style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Max(0m, _bill.Balance))</span>
+                    </div>
+                </div>
+
+                <form id="record-pay-form" method="post" @formname="record-pay-form" @onsubmit="HandleRecordPayment">
+                    <AntiforgeryToken />
+                    <div class="modal-grid-2">
+                        <div class="field">
+                            <label for="mp-type">Payment type</label>
+                            <select id="mp-type" name="PayForm.Type" class="input">
+                                @foreach (var t in PaymentTypes.All)
+                                {
+                                    <option value="@t" selected="@(PayForm.Type == t)">@t</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="mp-method">Method</label>
+                            <select id="mp-method" name="PayForm.Method" class="input">
+                                @foreach (var opt in PaymentMethods.Options)
+                                {
+                                    <option value="@opt.Value" selected="@(PayForm.Method == opt.Value)">@StatusLabels.PaymentMethod(opt.Value)</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="modal-grid-2" style="margin-top: 12px;">
+                        <div class="field">
+                            <label for="mp-amount">Amount (₱)</label>
+                            <input id="mp-amount" name="PayForm.Amount" type="number" step="0.01" min="0.01" class="input" value="@PayForm.Amount" />
+                        </div>
+                        <div class="field">
+                            <label for="mp-date">Payment date</label>
+                            <input id="mp-date" name="PayForm.Date" type="date" class="input" value="@PayForm.Date" max="@Format.DateIso(Today)" />
+                        </div>
+                    </div>
+                </form>
+            </ChildContent>
+            <Footer>
+                <a class="btn-outline" href="/frontdesk/reservations/@Id">Cancel</a>
+                <button type="submit" form="record-pay-form" class="btn-lime">Record payment</button>
+            </Footer>
+        </Modal>
+    }
+    else if (Modal == "service")
+    {
+        <Modal Title="Add service" Description="Add an approved service charge to this stay." CloseHref="@($"/frontdesk/reservations/{Id}")" Size="sm">
+            <ChildContent>
+                <form id="add-svc-form" method="post" @formname="add-svc-form" @onsubmit="HandleAddService">
+                    <AntiforgeryToken />
+                    <div class="field">
+                        <label for="ms-svc">Service</label>
+                        <select id="ms-svc" name="SvcForm.ServiceId" class="input">
+                            @foreach (var svc in _services)
+                            {
+                                <option value="@svc.ServiceId" selected="@(SvcForm.ServiceId == svc.ServiceId)">
+                                    @svc.Name (@Format.Money(svc.Price))
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field" style="margin-top: 12px;">
+                        <label for="ms-qty">Quantity</label>
+                        <input id="ms-qty" name="SvcForm.Quantity" type="number" min="1" max="20" class="input" value="@SvcForm.Quantity" />
+                    </div>
+                    <div class="field" style="margin-top: 12px;">
+                        <label for="ms-notes">Notes (optional)</label>
+                        <input id="ms-notes" name="SvcForm.Notes" type="text" maxlength="255" class="input" value="@SvcForm.Notes" />
+                    </div>
+                </form>
+            </ChildContent>
+            <Footer>
+                <a class="btn-outline" href="/frontdesk/reservations/@Id">Cancel</a>
+                <button type="submit" form="add-svc-form" class="btn-lime">Add service</button>
+            </Footer>
+        </Modal>
+    }
+    else if (Modal == "edit")
+    {
+        <Modal Title="Edit stay" Description="Update room, dates, or guest count." CloseHref="@($"/frontdesk/reservations/{Id}")" Size="sm">
+            <ChildContent>
+                <form id="edit-stay-form" method="post" @formname="edit-stay-form" @onsubmit="HandleEditStay">
+                    <AntiforgeryToken />
+                    <div class="field">
+                        <label for="me-room">Room</label>
+                        <select id="me-room" name="StayForm.RoomId" class="input">
+                            @foreach (var rm in _rooms)
+                            {
+                                <option value="@rm.RoomId" selected="@(StayForm.RoomId == rm.RoomId)">
+                                    Room @rm.RoomNumber · @rm.RoomTypeName (@StatusLabels.Room(rm.Status))
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="modal-grid-2" style="margin-top: 12px;">
+                        <div class="field">
+                            <label for="me-in">Check-in</label>
+                            <input id="me-in" name="StayForm.CheckIn" type="date" class="input" value="@StayForm.CheckIn" />
+                        </div>
+                        <div class="field">
+                            <label for="me-out">Check-out</label>
+                            <input id="me-out" name="StayForm.CheckOut" type="date" class="input" value="@StayForm.CheckOut" />
+                        </div>
+                    </div>
+                    <div class="field" style="margin-top: 12px;">
+                        <label for="me-guests">Guests</label>
+                        <input id="me-guests" name="StayForm.NumGuests" type="number" min="1" max="10" class="input" value="@StayForm.NumGuests" />
+                    </div>
+                </form>
+            </ChildContent>
+            <Footer>
+                <a class="btn-outline" href="/frontdesk/reservations/@Id">Cancel</a>
+                <button type="submit" form="edit-stay-form" class="btn-lime">Save stay</button>
+            </Footer>
+        </Modal>
+    }
+    else if (Modal == "cancel")
+    {
+        <Modal Title="Cancel reservation" CloseHref="@($"/frontdesk/reservations/{Id}")" Size="sm">
+            <ChildContent>
+                <p>Cancel <strong>Reservation #@Id</strong> for <strong>@r.GuestName</strong> (Room @r.RoomNumber, @Format.Date(r.CheckInDate) – @Format.Date(r.CheckOutDate))?</p>
+                <form id="staff-cancel-form" method="post" @formname="staff-cancel-form" @onsubmit="HandleCancel" style="margin-top: 12px;">
+                    <AntiforgeryToken />
+                    <div class="field">
+                        <label for="sc-reason">Reason (optional)</label>
+                        <input id="sc-reason" name="CancelReason" type="text" maxlength="255" class="input" placeholder="Guest requested cancellation" />
+                    </div>
+                </form>
+            </ChildContent>
+            <Footer>
+                <a class="btn-outline" href="/frontdesk/reservations/@Id">Keep</a>
+                <button type="submit" form="staff-cancel-form" class="btn-danger">Cancel reservation</button>
+            </Footer>
+        </Modal>
+    }
+    else if (Modal == "checkout")
+    {
+        <Modal Title="Check out guest" CloseHref="@($"/frontdesk/reservations/{Id}")" Size="sm">
+            <ChildContent>
+                <p>Check out <strong>@r.GuestName</strong> from <strong>Room @r.RoomNumber</strong>? The room will be marked Available.</p>
+                <form id="staff-checkout-form" method="post" @formname="staff-checkout-form" @onsubmit="HandleCheckOut">
+                    <AntiforgeryToken />
+                </form>
+            </ChildContent>
+            <Footer>
+                <a class="btn-outline" href="/frontdesk/reservations/@Id">Cancel</a>
+                <button type="submit" form="staff-checkout-form" class="btn-lime">Confirm check-out</button>
+            </Footer>
+        </Modal>
+    }
 }
 
 @code {
-    [Parameter] public int Id { get; set; }
-    [SupplyParameterFromQuery(Name = "action")] public string? Action { get; set; }
-    [SupplyParameterFromQuery(Name = "notice")] public string? Notice { get; set; }
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
 
-    private IReadOnlyList<RoomType> _roomTypes = [];
+    [Parameter] public long Id { get; set; }
+    [SupplyParameterFromQuery(Name = "modal")] public string? Modal { get; set; }
+
+    [SupplyParameterFromForm(FormName = "record-pay-form")] public PayFormModel PayForm { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "add-svc-form")] public AddSvcFormModel SvcForm { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "edit-stay-form")] public EditStayFormModel StayForm { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "staff-cancel-form")] public string? CancelReason { get; set; }
+
+    private ReservationBill? _bill;
     private IReadOnlyList<RoomListItem> _rooms = [];
     private IReadOnlyList<ServiceListItem> _services = [];
-    private IReadOnlyList<NightlyQuote> _nightBreakdown = [];
+    private string? _loadError;
+
+    private DateOnly Today => HotelTime.Today(Clock);
+    private bool IsAdmin => CurrentUser.User?.Role == UserRoles.Admin;
+    private bool IsPost => HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
 
     protected override async Task OnInitializedAsync()
     {
-        var typesTask = RoomTypeSvc.GetAllAsync();
+        var billTask = StaySvc.GetBillAsync(Id);
         var roomsTask = RoomSvc.GetAllAsync();
-        var servicesTask = ServiceSvc.GetAllAsync();
-        await Task.WhenAll(typesTask, roomsTask, servicesTask);
+        var svcTask = ServiceSvc.GetAllAsync();
+        await Task.WhenAll(billTask, roomsTask, svcTask);
 
-        if (typesTask.Result.Success && typesTask.Result.Value is not null)
+        if (!billTask.Result.Success || billTask.Result.Value is null)
         {
-            _roomTypes = typesTask.Result.Value;
-        }
-        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
-        {
-            _rooms = roomsTask.Result.Value;
-        }
-        if (servicesTask.Result.Success && servicesTask.Result.Value is not null)
-        {
-            _services = servicesTask.Result.Value;
+            _loadError = billTask.Result.Error;
+            return;
         }
 
-        if (Reservation is not null && RoomType is not null)
-        {
-            var quoteRes = await PricingSvc.QuoteAsync(RoomType.RoomTypeId, Reservation.check_in_date, Reservation.check_out_date);
-            if (quoteRes.Success && quoteRes.Value is not null)
-            {
-                _nightBreakdown = quoteRes.Value.Nights;
-            }
-        }
+        _bill = billTask.Result.Value;
+        if (roomsTask.Result.Success && roomsTask.Result.Value is not null) _rooms = roomsTask.Result.Value;
+        if (svcTask.Result.Success && svcTask.Result.Value is not null) _services = svcTask.Result.Value;
 
-        if (string.IsNullOrWhiteSpace(Action)) return;
-
-        var newStatus = Action.ToLowerInvariant() switch
+        if (!IsPost)
         {
-            "confirm" => "Confirmed",
-            "checkin" => "Checked-in",
-            "checkout" => "Checked-out",
-            "cancel" => "Cancelled",
-            _ => null
-        };
+            PayForm.Type = _bill.Balance > 0 ? PaymentTypes.Final : PaymentTypes.Partial;
+            PayForm.Method = PaymentMethods.Cash;
+            PayForm.Amount = Math.Max(0.01m, _bill.Balance);
+            PayForm.Date = Format.DateIso(Today);
 
-        if (newStatus is not null && Store.UpdateReservationStatus(Id, newStatus))
-        {
-            Nav.NavigateTo($"/frontdesk/reservations/{Id}?notice={Uri.EscapeDataString(newStatus)}");
+            if (_services.Count > 0) SvcForm.ServiceId = _services[0].ServiceId;
+            SvcForm.Quantity = 1;
+
+            StayForm.RoomId = _bill.Reservation.RoomId;
+            StayForm.CheckIn = Format.DateIso(_bill.Reservation.CheckInDate);
+            StayForm.CheckOut = Format.DateIso(_bill.Reservation.CheckOutDate);
+            StayForm.NumGuests = _bill.Reservation.NumGuests;
         }
     }
 
-    private ReservationRow? Reservation => Store.GetReservation(Id);
-    private UserRow? Guest => Reservation is null ? null : Store.GetUser(Reservation.user_id);
-    private RoomListItem? Room => Reservation is null ? null : _rooms.FirstOrDefault(r => r.RoomId == Reservation.room_id);
-    private RoomType? RoomType => Room is null ? null : _roomTypes.FirstOrDefault(rt => rt.RoomTypeId == Room.RoomTypeId);
-    private int Nights => Reservation is null ? 0 : Store.GetNights(Reservation);
+    private async Task HandleConfirm()
+    {
+        var res = await StaySvc.ConfirmAsync(Id);
+        SetFlash(res.Success, $"Reservation #{Id} confirmed.", res.Error);
+        Nav.NavigateTo($"/frontdesk/reservations/{Id}");
+    }
 
-    private IReadOnlyList<ReservationServiceRow> Services => Store.ReservationServices
-        .Where(s => s.reservation_id == Id)
-        .ToList();
+    private async Task HandleCheckIn()
+    {
+        var roomNum = _bill?.Reservation.RoomNumber ?? "";
+        var res = await StaySvc.CheckInAsync(Id);
+        SetFlash(res.Success, $"Room {roomNum} checked in.", res.Error);
+        Nav.NavigateTo($"/frontdesk/reservations/{Id}");
+    }
 
-    private IReadOnlyList<PaymentRow> Payments => Store.Payments
-        .Where(p => p.reservation_id == Id)
-        .OrderBy(p => p.payment_date)
-        .ToList();
+    private async Task HandleCheckOut()
+    {
+        var roomNum = _bill?.Reservation.RoomNumber ?? "";
+        var res = await StaySvc.CheckOutAsync(Id);
+        SetFlash(res.Success, $"Room {roomNum} checked out.", res.Error);
+        Nav.NavigateTo($"/frontdesk/reservations/{Id}");
+    }
 
-    private decimal PaidAmount => Store.GetPaidAmount(Id);
-    private decimal Balance => Reservation is null ? 0m : Store.GetBalance(Reservation);
+    private async Task HandleCancel()
+    {
+        var res = await StaySvc.CancelAsync(Id, CancelReason);
+        SetFlash(res.Success, res.Value ?? $"Reservation #{Id} cancelled.", res.Error);
+        Nav.NavigateTo($"/frontdesk/reservations/{Id}");
+    }
 
-    private IReadOnlyList<NightlyQuote> NightBreakdown => _nightBreakdown;
+    private async Task HandleRecordPayment()
+    {
+        if (!DateOnly.TryParse(PayForm.Date, out var date)) date = Today;
+        var res = await PaymentSvc.RecordAsync(Id, PayForm.Type, PayForm.Method, PayForm.Amount, date);
+        SetFlash(res.Success, $"{Format.Money(PayForm.Amount)} payment recorded.", res.Error);
+        Nav.NavigateTo($"/frontdesk/reservations/{Id}");
+    }
+
+    private async Task HandleAddService()
+    {
+        var res = await ServiceRequestSvc.RequestAsync(Id, SvcForm.ServiceId, SvcForm.Quantity, SvcForm.Notes);
+        SetFlash(res.Success, "Service added to reservation.", res.Error);
+        Nav.NavigateTo($"/frontdesk/reservations/{Id}");
+    }
+
+    private async Task HandleEditStay()
+    {
+        if (!DateOnly.TryParse(StayForm.CheckIn, out var checkIn) || !DateOnly.TryParse(StayForm.CheckOut, out var checkOut))
+        {
+            SetFlash(false, "", "Please enter valid dates.");
+            Nav.NavigateTo($"/frontdesk/reservations/{Id}");
+            return;
+        }
+
+        var res = await StaySvc.UpdateStayAsync(Id, StayForm.RoomId, checkIn, checkOut, StayForm.NumGuests);
+        SetFlash(res.Success, res.Value ?? $"Reservation #{Id} stay updated.", res.Error);
+        Nav.NavigateTo($"/frontdesk/reservations/{Id}");
+    }
+
+    private async Task HandleDeletePayment(long paymentId)
+    {
+        var res = await PaymentSvc.DeletePaymentAsync(paymentId);
+        SetFlash(res.Success, "Payment deleted.", res.Error);
+        Nav.NavigateTo($"/frontdesk/reservations/{Id}");
+    }
+
+    private void SetFlash(bool ok, string okMsg, string? errMsg)
+    {
+        if (HttpContext is null) return;
+        if (ok) FlashMessages.Set(HttpContext, "success", okMsg);
+        else FlashMessages.Set(HttpContext, "error", errMsg ?? "Action failed.");
+    }
+
+    public sealed class PayFormModel
+    {
+        public string Type { get; set; } = PaymentTypes.Final;
+        public string Method { get; set; } = PaymentMethods.Cash;
+        public decimal Amount { get; set; }
+        public string Date { get; set; } = "";
+    }
+
+    public sealed class AddSvcFormModel
+    {
+        public long ServiceId { get; set; }
+        public int Quantity { get; set; } = 1;
+        public string? Notes { get; set; }
+    }
+
+    public sealed class EditStayFormModel
+    {
+        public long RoomId { get; set; }
+        public string CheckIn { get; set; } = "";
+        public string CheckOut { get; set; } = "";
+        public int NumGuests { get; set; } = 1;
+    }
 }

@@ -1,10 +1,7 @@
 @page "/admin/reports/revenue"
-@using db1.Entities
 @using db1.Entities.Dto
 @using db1.Services.Interfaces
-@inject MockStore Store
-@inject IRoomTypeService RoomTypeSvc
-@inject IRoomService RoomSvc
+@inject IStayService StaySvc
 
 <PageTitle>Revenue by room type · Stayvia</PageTitle>
 
@@ -24,7 +21,7 @@
 
 @if (Export == "pdf")
 {
-    <div class="alert alert-success no-print" role="status">PDF export queued for Revenue by room type (UI mock only).</div>
+    <div class="alert alert-success no-print" role="status">PDF export queued for Revenue by room type (UI preview).</div>
 }
 
 <FilterBar Action="/admin/reports/revenue" ResetHref="/admin/reports/revenue">
@@ -39,9 +36,9 @@
 </FilterBar>
 
 <div class="stat-grid">
-    <StatCard Label="Total revenue" Value="@Format.Money(Rows.Sum(r => r.Revenue))" />
-    <StatCard Label="Total bookings" Value="@Rows.Sum(r => r.Bookings).ToString()" />
-    <StatCard Label="Nights sold" Value="@Rows.Sum(r => r.Nights).ToString()" />
+    <StatCard Label="Total revenue" Value="@Format.Money(_rows.Sum(r => r.Revenue))" />
+    <StatCard Label="Total bookings" Value="@_rows.Sum(r => r.Bookings).ToString()" />
+    <StatCard Label="Nights sold" Value="@_rows.Sum(r => r.Nights).ToString()" />
 </div>
 
 <div class="table-wrap">
@@ -55,13 +52,13 @@
             </tr>
         </thead>
         <tbody>
-            @foreach (var row in Rows)
+            @foreach (var row in _rows)
             {
                 <tr>
-                    <td><strong>@row.Name</strong></td>
+                    <td><strong>@row.RoomTypeName</strong></td>
                     <td class="num">@row.Bookings</td>
                     <td class="num">@row.Nights</td>
-                    <td class="num"><strong>@Format.Money(row.Revenue)</strong></td>
+                    <td class="num" style="font-variant-numeric: tabular-nums;"><strong>@Format.Money(row.Revenue)</strong></td>
                 </tr>
             }
         </tbody>
@@ -73,51 +70,15 @@
     [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
     [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
 
-    private IReadOnlyList<RoomType> _roomTypes = [];
-    private IReadOnlyList<RoomListItem> _rooms = [];
+    private IReadOnlyList<RoomTypeRevenueItem> _rows = [];
 
     protected override async Task OnInitializedAsync()
     {
-        var typesTask = RoomTypeSvc.GetAllAsync();
-        var roomsTask = RoomSvc.GetAllAsync();
-        await Task.WhenAll(typesTask, roomsTask);
+        DateOnly? fromDate = DateOnly.TryParse(From, out var f) ? f : null;
+        DateOnly? toDate = DateOnly.TryParse(To, out var t) ? t : null;
 
-        if (typesTask.Result.Success && typesTask.Result.Value is not null)
-        {
-            _roomTypes = typesTask.Result.Value;
-        }
-        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
-        {
-            _rooms = roomsTask.Result.Value;
-        }
-    }
-
-    private IReadOnlyList<(string Name, int Bookings, int Nights, decimal Revenue)> Rows
-    {
-        get
-        {
-            var hasFrom = DateOnly.TryParse(From, out var fromDate);
-            var hasTo = DateOnly.TryParse(To, out var toDate);
-
-            var validReservations = Store.Reservations
-                .Where(r => r.status != "Cancelled")
-                .Where(r => !hasFrom || r.check_in_date >= fromDate)
-                .Where(r => !hasTo || r.check_in_date <= toDate)
-                .ToList();
-
-            return _roomTypes.Select(rt =>
-            {
-                var matching = validReservations
-                    .Where(r => _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id)?.RoomTypeId == rt.RoomTypeId)
-                    .ToList();
-                return (
-                    rt.Name,
-                    matching.Count,
-                    matching.Sum(Store.GetNights),
-                    matching.Sum(r => r.total_amount)
-                );
-            }).OrderByDescending(x => x.Item4).ToList();
-        }
+        var result = await StaySvc.GetRevenueByRoomTypeAsync(fromDate, toDate);
+        if (result.Success && result.Value is not null)
+            _rows = result.Value;
     }
 }
-

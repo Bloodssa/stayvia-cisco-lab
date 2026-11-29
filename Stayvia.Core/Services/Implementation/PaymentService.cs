@@ -1,24 +1,37 @@
 using db1.Entities.Dto;
 using db1.Entities.Enums;
+using db1.Helpers;
 using db1.Repositories.Interfaces;
 using db1.Services.Interfaces;
 using Microsoft.Data.SqlClient;
 using Stayvia.Core.Security;
 using System.Diagnostics;
+using System.Globalization;
 
 namespace db1.Services.Implementation
 {
     public class PaymentService : IPaymentService
     {
+        private static readonly CultureInfo PhCulture = CultureInfo.GetCultureInfo("en-PH");
+
         private readonly IPaymentRepository _paymentRepo;
         private readonly IReservationRepository _reservationRepo;
+        private readonly IStayRepository _stayRepo;
         private readonly ICurrentUser _currentUser;
+        private readonly TimeProvider _timeProvider;
 
-        public PaymentService(IPaymentRepository paymentRepo, IReservationRepository reservationRepo, ICurrentUser currentUser)
+        public PaymentService(
+            IPaymentRepository paymentRepo,
+            IReservationRepository reservationRepo,
+            IStayRepository stayRepo,
+            ICurrentUser currentUser,
+            TimeProvider timeProvider)
         {
             _paymentRepo = paymentRepo;
             _reservationRepo = reservationRepo;
+            _stayRepo = stayRepo;
             _currentUser = currentUser;
+            _timeProvider = timeProvider;
         }
 
         public async Task<ServiceResult<IReadOnlyList<PaymentListItem>>> GetByReservationIdAsync(long reservationId)
@@ -122,6 +135,86 @@ namespace db1.Services.Implementation
             catch (Exception ex)
             {
                 return ServiceResult<bool>.Fail(ex.Message);
+            }
+        }
+
+        public async Task<ServiceResult<long>> RecordAsync(long reservationId, string type, string method, decimal amount, DateOnly date)
+        {
+            var role = _currentUser.User?.Role;
+            if (role is not (UserRoles.FrontDesk or UserRoles.Admin))
+                return ServiceResult<long>.Fail("Only staff members can record payments.");
+
+            if (reservationId <= 0)
+                return ServiceResult<long>.Fail("Reservation not found.");
+
+            if (!PaymentTypes.All.Contains(type))
+                return ServiceResult<long>.Fail("Please choose a valid payment type.");
+
+            if (!PaymentMethods.All.Contains(method))
+                return ServiceResult<long>.Fail("Please choose a valid payment method.");
+
+            var today = HotelTime.Today(_timeProvider);
+            if (date > today)
+                return ServiceResult<long>.Fail("Payment date cannot be in the future.");
+
+            if (amount < 0.01m || decimal.Round(amount, 2) != amount)
+                return ServiceResult<long>.Fail("Amount must be at least ₱0.01 with at most 2 decimal places.");
+
+            try
+            {
+                var res = await _stayRepo.GetDetailsAsync(reservationId);
+                if (res is null)
+                    return ServiceResult<long>.Fail("Reservation not found.");
+
+                if (res.Status is ReservationStatuses.Pending or ReservationStatuses.Cancelled)
+                    return ServiceResult<long>.Fail("Payments can only be recorded for confirmed, checked-in, or checked-out reservations.");
+
+                if (res.Balance <= 0)
+                    return ServiceResult<long>.Fail("This reservation has no remaining balance.");
+
+                if (amount > res.Balance)
+                    return ServiceResult<long>.Fail($"Amount can't be more than the balance of ₱{res.Balance.ToString("N2", PhCulture)}.");
+
+                if (type == PaymentTypes.Final && amount != res.Balance)
+                    return ServiceResult<long>.Fail($"Final payment must equal the remaining balance of ₱{res.Balance.ToString("N2", PhCulture)}.");
+
+                var paymentDate = date == today ? HotelTime.Now(_timeProvider) : date.ToDateTime(TimeOnly.MinValue);
+                long id = await _paymentRepo.AddWithDateAsync(reservationId, type, method, paymentDate, amount);
+                return ServiceResult<long>.Ok(id);
+            }
+            catch (SqlException ex) when (ex.Number == 547)
+            {
+                return ServiceResult<long>.Fail("One or more payment values are invalid.");
+            }
+            catch
+            {
+                return ServiceResult<long>.Fail("Unable to record payment right now. Please try again.");
+            }
+        }
+
+        public async Task<ServiceResult<bool>> DeletePaymentAsync(long paymentId)
+        {
+            if (_currentUser.User?.Role != UserRoles.Admin)
+                return ServiceResult<bool>.Fail("Only administrators can delete payment records.");
+
+            try
+            {
+                var payment = await _paymentRepo.GetByIdAsync(paymentId);
+                if (payment is null)
+                    return ServiceResult<bool>.Fail("Payment not found.");
+
+                var res = await _stayRepo.GetDetailsAsync(payment.ReservationId);
+                if (res is not null && res.Status == ReservationStatuses.CheckedOut)
+                    return ServiceResult<bool>.Fail("Payments cannot be deleted from checked-out reservations.");
+
+                bool deleted = await _paymentRepo.DeleteAsync(paymentId);
+                return deleted
+                    ? ServiceResult<bool>.Ok(true)
+                    : ServiceResult<bool>.Fail("Payment not found.");
+            }
+            catch
+            {
+                return ServiceResult<bool>.Fail("Unable to delete payment right now.");
             }
         }
 

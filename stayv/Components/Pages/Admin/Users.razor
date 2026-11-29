@@ -1,14 +1,22 @@
 @page "/admin/users"
-@inject MockStore Store
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Services.Interfaces
+@using Stayvia.Core.Security
+@inject IUserService UserSvc
+@inject ICurrentUser CurrentUser
 
 <PageTitle>Users · Stayvia</PageTitle>
 
 <PageHeader Title="Users" Subtitle="Guests, front desk staff and administrators.">
     <Actions>
-        <a class="btn-lime" href="/admin/users/new">
-            <Icon Name="plus" Size="16" />
-            <span>Add staff</span>
-        </a>
+        @if (IsAdmin)
+        {
+            <a class="btn-lime" href="/admin/users/new">
+                <Icon Name="plus" Size="16" />
+                <span>Add staff</span>
+            </a>
+        }
     </Actions>
 </PageHeader>
 
@@ -22,7 +30,11 @@
     </div>
 </FilterBar>
 
-@if (FilteredUsers.Count == 0)
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert" role="alert">@_loadError</div>
+}
+else if (FilteredUsers.Count == 0)
 {
     <EmptyState IconName="users" Title="No users found" Text="Try a different search query or role tab." />
 }
@@ -44,13 +56,16 @@ else
                 @foreach (var u in FilteredUsers)
                 {
                     <tr>
-                        <td><strong>@u.full_name</strong></td>
-                        <td>@u.username</td>
-                        <td>@u.email</td>
-                        <td><StatusBadge Status="@RoleLabel(u.role)" /></td>
-                        <td>@u.contact_number</td>
+                        <td><strong>@u.FullName</strong></td>
+                        <td>@u.Username</td>
+                        <td>@u.Email</td>
+                        <td><StatusBadge Status="@RoleLabel(u.Role)" /></td>
+                        <td>@u.ContactNumber</td>
                         <td class="actions-col">
-                            <a class="btn-outline btn-sm" href="/admin/users/@u.user_id/edit">Edit</a>
+                            @if (IsAdmin)
+                            {
+                                <a class="btn-outline btn-sm" href="/admin/users/@u.UserId/edit">Edit</a>
+                            }
                         </td>
                     </tr>
                 }
@@ -63,37 +78,64 @@ else
     [SupplyParameterFromQuery(Name = "role")] public string? Role { get; set; }
     [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
 
+    private IReadOnlyList<UserListItem> _users = [];
+    private string? _loadError;
+
+    private bool IsAdmin => CurrentUser.User?.Role == UserRoles.Admin;
     private string ActiveRole => string.IsNullOrWhiteSpace(Role) ? "All" : Role!;
 
-    private IReadOnlyList<TabItem> RoleTabs => new[]
+    protected override async Task OnInitializedAsync()
     {
-        new TabItem("All", "All", "/admin/users", Store.Users.Count),
-        new TabItem(UserRoles.Guest, "Guests", $"/admin/users?role={UserRoles.Guest}", Store.Users.Count(u => u.role == UserRoles.Guest)),
-        new TabItem(UserRoles.FrontDesk, "Front desk", $"/admin/users?role={UserRoles.FrontDesk}", Store.Users.Count(u => u.role == UserRoles.FrontDesk)),
-        new TabItem(UserRoles.Admin, "Admin", $"/admin/users?role={UserRoles.Admin}", Store.Users.Count(u => u.role == UserRoles.Admin))
-    };
+        var result = await UserSvc.GetAllAsync();
+        if (!result.Success)
+        {
+            _loadError = result.Error;
+            return;
+        }
+        _users = result.Value!;
+    }
 
-    private IReadOnlyList<UserRow> FilteredUsers
+    private IReadOnlyList<TabItem> RoleTabs
     {
         get
         {
-            IEnumerable<UserRow> query = Store.Users;
+            var tabs = new List<TabItem>
+            {
+                new("All", "All", "/admin/users", _users.Count),
+                new(UserRoles.Guest, "Guests", $"/admin/users?role={UserRoles.Guest}", _users.Count(u => u.Role == UserRoles.Guest)),
+                new(UserRoles.FrontDesk, "Front desk", $"/admin/users?role={UserRoles.FrontDesk}", _users.Count(u => u.Role == UserRoles.FrontDesk))
+            };
+
+            if (IsAdmin)
+            {
+                tabs.Add(new(UserRoles.Admin, "Admin", $"/admin/users?role={UserRoles.Admin}", _users.Count(u => u.Role == UserRoles.Admin)));
+            }
+
+            return tabs;
+        }
+    }
+
+    private IReadOnlyList<UserListItem> FilteredUsers
+    {
+        get
+        {
+            IEnumerable<UserListItem> query = _users;
 
             if (!string.Equals(ActiveRole, "All", StringComparison.OrdinalIgnoreCase))
             {
-                query = query.Where(u => string.Equals(u.role, ActiveRole, StringComparison.OrdinalIgnoreCase));
+                query = query.Where(u => string.Equals(u.Role, ActiveRole, StringComparison.OrdinalIgnoreCase));
             }
 
             if (!string.IsNullOrWhiteSpace(Query))
             {
                 var term = Query.Trim();
                 query = query.Where(u =>
-                    u.full_name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                    u.username.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                    u.email.Contains(term, StringComparison.OrdinalIgnoreCase));
+                    u.FullName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    u.Username.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    u.Email.Contains(term, StringComparison.OrdinalIgnoreCase));
             }
 
-            return query.OrderBy(u => u.full_name).ToList();
+            return query.OrderBy(u => u.FullName).ToList();
         }
     }
 

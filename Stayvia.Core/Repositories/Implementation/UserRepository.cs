@@ -1,5 +1,6 @@
 ﻿using db1.Data;
 using db1.Entities;
+using db1.Entities.Dto;
 using db1.Repositories.Interfaces;
 using Microsoft.Data.SqlClient;
 using System;
@@ -109,19 +110,82 @@ namespace db1.Repositories.Implementation
         }
 
         public Task<bool> UsernameExistsAsync(string username)
-            => ExistsAsync("username", SqlDbType.NVarChar, 50, username);
+            => ExistsAsync("username", SqlDbType.NVarChar, 50, username, null);
 
         public Task<bool> EmailExistsAsync(string email)
-            => ExistsAsync("email", SqlDbType.NVarChar, 255, email);
+            => ExistsAsync("email", SqlDbType.NVarChar, 255, email, null);
+
+        public Task<bool> UsernameExistsAsync(string username, long? excludeId)
+            => ExistsAsync("username", SqlDbType.NVarChar, 50, username, excludeId);
+
+        public Task<bool> EmailExistsAsync(string email, long? excludeId)
+            => ExistsAsync("email", SqlDbType.NVarChar, 255, email, excludeId);
+
+        public async Task<IReadOnlyList<UserListItem>> GetAllAsync(bool excludeAdmin)
+        {
+            const string sql = @"
+                SELECT user_id, full_name, username, email, [role], contact_number, [address]
+                FROM users
+                WHERE (@excludeAdmin = 0 OR [role] <> 'Admin')
+                ORDER BY full_name ASC;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@excludeAdmin", SqlDbType.Bit).Value = excludeAdmin;
+
+            await using var reader = await cmd.ExecuteReaderAsync();
+            var list = new List<UserListItem>();
+            while (await reader.ReadAsync())
+            {
+                list.Add(new UserListItem(
+                    UserId: reader.GetInt64(0),
+                    FullName: reader.GetString(1),
+                    Username: reader.GetString(2),
+                    Email: reader.GetString(3),
+                    Role: reader.GetString(4),
+                    ContactNumber: reader.GetString(5),
+                    Address: reader.GetString(6)));
+            }
+            return list;
+        }
+
+        public async Task<bool> UpdateAsync(User user)
+        {
+            const string sql = @"
+                UPDATE users
+                SET full_name      = @fullName,
+                    username       = @username,
+                    email          = @email,
+                    [role]         = @role,
+                    contact_number = @contact,
+                    [address]      = @address
+                WHERE user_id = @id;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@id", SqlDbType.BigInt).Value = user.UserId;
+            cmd.Parameters.Add("@fullName", SqlDbType.NVarChar, 100).Value = user.FullName;
+            cmd.Parameters.Add("@username", SqlDbType.NVarChar, 50).Value = user.Username;
+            cmd.Parameters.Add("@email", SqlDbType.NVarChar, 255).Value = user.Email;
+            cmd.Parameters.Add("@role", SqlDbType.VarChar, 10).Value = user.Role;
+            cmd.Parameters.Add("@contact", SqlDbType.VarChar, 25).Value = user.ContactNumber;
+            cmd.Parameters.Add("@address", SqlDbType.NVarChar, 255).Value = user.Address;
+
+            return await cmd.ExecuteNonQueryAsync() > 0;
+        }
 
         // Helpers
-        private async Task<bool> ExistsAsync(string column, SqlDbType type, int size, string value)
+        private async Task<bool> ExistsAsync(string column, SqlDbType type, int size, string value, long? excludeId)
         {
-            string sql = $"SELECT COUNT(1) FROM users WHERE {column} = @v";
+            string sql = excludeId.HasValue
+                ? $"SELECT COUNT(1) FROM users WHERE LOWER({column}) = LOWER(@v) AND user_id <> @excludeId"
+                : $"SELECT COUNT(1) FROM users WHERE {column} = @v";
 
             await using var conn = await _factory.CreateAndOpenAsync();
             await using var cmd = new SqlCommand(sql, conn);
             cmd.Parameters.Add("@v", type, size).Value = value;
+            if (excludeId.HasValue)
+                cmd.Parameters.Add("@excludeId", SqlDbType.BigInt).Value = excludeId.Value;
 
             return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
         }

@@ -11,5 +11,23 @@ public static class StatusLabels
         RoomStatuses.Maintenance => "Maintenance",
         _ => string.IsNullOrWhiteSpace(status) ? "Unknown" : status.Trim()
     };
-}
 
+    public static string Reservation(string? status) => status?.Trim() switch
+    {
+        ReservationStatuses.Pending => "Pending",
+        ReservationStatuses.Confirmed => "Confirmed",
+        ReservationStatuses.CheckedIn => "Checked in",
+        ReservationStatuses.CheckedOut => "Checked out",
+        ReservationStatuses.Cancelled => "Cancelled",
+        _ => string.IsNullOrWhiteSpace(status) ? "Unknown" : status.Trim()
+    };
+
+    public static string PaymentMethod(string? method) => method?.Trim() switch
+    {
+        PaymentMethods.Cash => "Cash",
+        PaymentMethods.Card => "Card",
+        PaymentMethods.EWallet => "E-wallet (GCash/Maya)",
+        PaymentMethods.BankTransfer => "Bank transfer",
+        _ => string.IsNullOrWhiteSpace(method) ? "Unknown" : method.Trim()
+    };
+}

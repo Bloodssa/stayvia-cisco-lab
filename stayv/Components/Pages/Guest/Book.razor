@@ -1,0 +1,263 @@
+@page "/book"
+@layout PublicLayout
+@attribute [Authorize(Roles = UserRoles.Guest)]
+@using Microsoft.AspNetCore.Authorization
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Helpers
+@using db1.Services.Interfaces
+@using stayv.Security
+@inject IRoomService RoomSvc
+@inject IHotelServiceService ServiceSvc
+@inject IStayService StaySvc
+@inject TimeProvider Clock
+@inject NavigationManager Nav
+
+<PageTitle>Request reservation · @HotelInfo.Name</PageTitle>
+
+<PageHeader Title="Request reservation" Subtitle="Submit your stay request. Our front desk will confirm availability.">
+    <Actions>
+        <a class="btn-outline" href="/rooms">Back to rooms</a>
+    </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrEmpty(_formError))
+{
+    <div class="alert" role="alert" style="margin-bottom: 16px;">@_formError</div>
+}
+
+<EditForm Model="Form" FormName="guest-book" method="post" OnValidSubmit="HandleSubmit">
+    <div class="split-layout">
+        <div class="panel">
+            <FormSection Title="Stay details" Description="Choose your room, dates, and guest count.">
+                <div class="field">
+                    <label for="bk-room">Room</label>
+                    <select id="bk-room" name="Form.RoomId" class="input">
+                        @foreach (var rm in _rooms)
+                        {
+                            <option value="@rm.RoomId" selected="@(Form.RoomId == rm.RoomId)">
+                                Room @rm.RoomNumber · @rm.RoomTypeName (up to @rm.MaxOccupancy guests · @StatusLabels.Room(rm.Status))
+                            </option>
+                        }
+                    </select>
+                </div>
+
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="bk-checkin">Check-in date</label>
+                        <input id="bk-checkin" name="Form.CheckInDate" type="date" class="input" value="@Form.CheckInDate" min="@Format.DateIso(Today)" />
+                    </div>
+                    <div class="field">
+                        <label for="bk-checkout">Check-out date</label>
+                        <input id="bk-checkout" name="Form.CheckOutDate" type="date" class="input" value="@Form.CheckOutDate" min="@Format.DateIso(Today.AddDays(1))" />
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="bk-guests">Number of guests</label>
+                    <input id="bk-guests" name="Form.NumGuests" type="number" min="1" max="10" class="input" value="@Form.NumGuests" />
+                </div>
+
+                @if (_quoteResult is not null)
+                {
+                    if (_quoteResult.IsAvailable)
+                    {
+                        <div class="alert alert-success">
+                            Room @_quoteResult.Room.RoomNumber is available for @Format.Date(ParsedCheckIn) – @Format.Date(ParsedCheckOut).
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert">
+                            @_quoteResult.UnavailableReason
+                        </div>
+                    }
+                }
+            </FormSection>
+
+            @if (_quoteResult is not null && _quoteResult.Quote.Nights.Count > 0)
+            {
+                <FormSection Title="Nightly rates" Description="Weekday, weekend, and seasonal rates for your dates.">
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Night</th>
+                                    <th scope="col">Rate type</th>
+                                    <th scope="col" class="num">Rate</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var n in _quoteResult.Quote.Nights)
+                                {
+                                    <tr>
+                                        <td>@Format.Date(n.Date)</td>
+                                        <td>@n.Kind</td>
+                                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(n.Rate)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </FormSection>
+            }
+
+            <FormSection Title="Optional add-on &amp; notes" Description="Request an add-on service or leave a note for the front desk.">
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="bk-svc">Add-on service</label>
+                        <select id="bk-svc" name="Form.ServiceId" class="input">
+                            <option value="0">None</option>
+                            @foreach (var svc in _services)
+                            {
+                                <option value="@svc.ServiceId" selected="@(Form.ServiceId == svc.ServiceId)">
+                                    @svc.Name (@Format.Money(svc.Price))
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="bk-qty">Quantity</label>
+                        <input id="bk-qty" name="Form.ServiceQty" type="number" min="1" max="20" class="input" value="@Form.ServiceQty" />
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="bk-notes">Notes (optional)</label>
+                    <textarea id="bk-notes" name="Form.Notes" rows="3" maxlength="500" class="input" placeholder="Late arrival, extra pillows, etc.">@Form.Notes</textarea>
+                </div>
+            </FormSection>
+        </div>
+
+        <aside class="panel summary-sticky">
+            <h2>Summary</h2>
+            @if (_quoteResult is not null)
+            {
+                <p class="subtext">@_quoteResult.Quote.Nights.Count night(s) · Room @_quoteResult.Room.RoomNumber (@_quoteResult.RoomType.Name)</p>
+                <div class="summary-rows">
+                    <div class="summary-row muted">
+                        <span>Room charges</span>
+                        <span style="font-variant-numeric: tabular-nums;">@Format.Money(_quoteResult.Quote.RoomSubtotal)</span>
+                    </div>
+                    <div class="summary-row muted">
+                        <span>Requested add-ons</span>
+                        <span style="font-variant-numeric: tabular-nums;">@Format.Money(_quoteResult.Quote.ServicesSubtotal)</span>
+                    </div>
+                    <div class="summary-row total">
+                        <span>Estimated total</span>
+                        <span style="font-variant-numeric: tabular-nums;">@Format.Money(_quoteResult.Quote.Total)</span>
+                    </div>
+                </div>
+            }
+
+            <div class="stack-md" style="margin-top: 20px;">
+                <button type="submit" class="btn-lime" style="width: 100%;">Submit request</button>
+                <a href="/rooms" class="btn-outline" style="width: 100%;">Cancel</a>
+            </div>
+        </aside>
+    </div>
+</EditForm>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    [SupplyParameterFromQuery(Name = "roomId")] public long? RoomIdQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "checkIn")] public string? CheckInQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "guests")] public int? GuestsQuery { get; set; }
+
+    [SupplyParameterFromForm(FormName = "guest-book")] public BookFormModel Form { get; set; } = new();
+
+    private IReadOnlyList<RoomListItem> _rooms = [];
+    private IReadOnlyList<ServiceListItem> _services = [];
+    private StayQuoteResult? _quoteResult;
+    private string? _formError;
+
+    private DateOnly Today => HotelTime.Today(Clock);
+    private bool IsPost => HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
+
+    private DateOnly ParsedCheckIn => DateOnly.TryParse(Form.CheckInDate, out var d) ? d : Today;
+    private DateOnly ParsedCheckOut => DateOnly.TryParse(Form.CheckOutDate, out var d) && d > ParsedCheckIn ? d : ParsedCheckIn.AddDays(1);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var roomsTask = RoomSvc.GetAllAsync();
+        var servicesTask = ServiceSvc.GetAllAsync();
+        await Task.WhenAll(roomsTask, servicesTask);
+
+        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
+            _rooms = roomsTask.Result.Value;
+        if (servicesTask.Result.Success && servicesTask.Result.Value is not null)
+            _services = servicesTask.Result.Value;
+
+        if (!IsPost)
+        {
+            if (Form.RoomId == 0)
+                Form.RoomId = RoomIdQuery ?? (_rooms.FirstOrDefault()?.RoomId ?? 0);
+            if (string.IsNullOrWhiteSpace(Form.CheckInDate))
+                Form.CheckInDate = !string.IsNullOrWhiteSpace(CheckInQuery) ? CheckInQuery : Format.DateIso(Today);
+            if (string.IsNullOrWhiteSpace(Form.CheckOutDate))
+                Form.CheckOutDate = !string.IsNullOrWhiteSpace(CheckOutQuery) ? CheckOutQuery : Format.DateIso(Today.AddDays(2));
+            if (Form.NumGuests <= 0)
+                Form.NumGuests = Math.Max(1, GuestsQuery ?? 2);
+            if (Form.ServiceQty <= 0)
+                Form.ServiceQty = 1;
+        }
+
+        await LoadQuoteAsync();
+    }
+
+    private async Task LoadQuoteAsync()
+    {
+        if (Form.RoomId <= 0) return;
+        var addOns = Form.ServiceId > 0 ? new[] { (Form.ServiceId, Math.Max(1, Form.ServiceQty)) } : null;
+        var res = await StaySvc.QuoteAsync(Form.RoomId, ParsedCheckIn, ParsedCheckOut, Form.NumGuests, addOns);
+        if (res.Success && res.Value is not null)
+            _quoteResult = res.Value;
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (!DateOnly.TryParse(Form.CheckInDate, out var checkIn) || !DateOnly.TryParse(Form.CheckOutDate, out var checkOut))
+        {
+            _formError = "Please enter valid check-in and check-out dates.";
+            return;
+        }
+
+        var addOns = Form.ServiceId > 0
+            ? new List<(long ServiceId, int Quantity)> { (Form.ServiceId, Form.ServiceQty) }
+            : new List<(long ServiceId, int Quantity)>();
+
+        var result = await StaySvc.RequestAsync(new GuestReservationRequest(
+            Form.RoomId,
+            checkIn,
+            checkOut,
+            Form.NumGuests,
+            Form.Notes,
+            addOns));
+
+        if (!result.Success)
+        {
+            _formError = result.Error;
+            await LoadQuoteAsync();
+            return;
+        }
+
+        if (HttpContext is not null)
+            FlashMessages.Set(HttpContext, "success", "Your request was sent. The front desk will confirm it.");
+
+        Nav.NavigateTo($"/bookings/{result.Value}");
+    }
+
+    public sealed class BookFormModel
+    {
+        public long RoomId { get; set; }
+        public string CheckInDate { get; set; } = "";
+        public string CheckOutDate { get; set; } = "";
+        public int NumGuests { get; set; } = 2;
+        public long ServiceId { get; set; }
+        public int ServiceQty { get; set; } = 1;
+        public string? Notes { get; set; }
+    }
+}
+

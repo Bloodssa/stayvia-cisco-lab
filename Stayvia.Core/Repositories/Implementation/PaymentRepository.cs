@@ -39,25 +39,55 @@ namespace db1.Repositories.Implementation
             return Convert.ToDecimal(result);
         }
 
-        public async Task<long> AddAsync(long reservationId, string paymentName, string paymentMethod, decimal amountPaid)
+        public async Task<decimal> SumPaidAsync(long reservationId, SqlConnection conn, SqlTransaction tx)
+        {
+            const string sql = "SELECT ISNULL(SUM(amount_paid), 0) FROM payments WHERE reservation_id = @reservationId;";
+            await using var cmd = new SqlCommand(sql, conn, tx);
+            cmd.Parameters.Add("@reservationId", SqlDbType.BigInt).Value = reservationId;
+
+            var result = await cmd.ExecuteScalarAsync();
+            return Convert.ToDecimal(result);
+        }
+
+        public Task<long> AddAsync(long reservationId, string paymentName, string paymentMethod, decimal amountPaid)
+            => AddWithDateAsync(reservationId, paymentName, paymentMethod, DateTime.Now, amountPaid);
+
+        public async Task<long> AddWithDateAsync(
+            long reservationId,
+            string paymentName,
+            string paymentMethod,
+            DateTime paymentDate,
+            decimal amountPaid,
+            SqlConnection? conn = null,
+            SqlTransaction? tx = null)
         {
             const string sql = @"
-                INSERT INTO payments (reservation_id, payment_name, payment_method, amount_paid)
+                INSERT INTO payments (reservation_id, payment_name, payment_method, payment_date, amount_paid)
                 OUTPUT INSERTED.payment_id
-                VALUES (@reservationId, @paymentName, @paymentMethod, @amountPaid);";
+                VALUES (@reservationId, @paymentName, @paymentMethod, @paymentDate, @amountPaid);";
 
-            await using var conn = await _factory.CreateAndOpenAsync();
-            await using var cmd = new SqlCommand(sql, conn);
-            cmd.Parameters.Add("@reservationId", SqlDbType.BigInt).Value = reservationId;
-            cmd.Parameters.Add("@paymentName", SqlDbType.NVarChar, 100).Value = paymentName.Trim();
-            cmd.Parameters.Add("@paymentMethod", SqlDbType.VarChar, 20).Value = paymentMethod.Trim();
+            bool ownsConn = conn is null;
+            conn ??= await _factory.CreateAndOpenAsync();
+            try
+            {
+                await using var cmd = tx is not null ? new SqlCommand(sql, conn, tx) : new SqlCommand(sql, conn);
+                cmd.Parameters.Add("@reservationId", SqlDbType.BigInt).Value = reservationId;
+                cmd.Parameters.Add("@paymentName", SqlDbType.NVarChar, 100).Value = paymentName.Trim();
+                cmd.Parameters.Add("@paymentMethod", SqlDbType.VarChar, 12).Value = paymentMethod.Trim();
+                cmd.Parameters.Add("@paymentDate", SqlDbType.DateTime2).Value = paymentDate;
 
-            var pAmount = cmd.Parameters.Add("@amountPaid", SqlDbType.Decimal);
-            pAmount.Precision = 10;
-            pAmount.Scale = 2;
-            pAmount.Value = amountPaid;
+                var pAmount = cmd.Parameters.Add("@amountPaid", SqlDbType.Decimal);
+                pAmount.Precision = 10;
+                pAmount.Scale = 2;
+                pAmount.Value = amountPaid;
 
-            return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+                return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+            }
+            finally
+            {
+                if (ownsConn)
+                    await conn.DisposeAsync();
+            }
         }
 
         public async Task<bool> DeleteAsync(long paymentId)

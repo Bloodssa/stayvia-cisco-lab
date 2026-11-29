@@ -5,8 +5,8 @@
 
     private string DisplayText => Status?.Trim() switch
     {
-        "CheckedIn" => "Checked-in",
-        "CheckedOut" => "Checked-out",
+        "CheckedIn" => "Checked in",
+        "CheckedOut" => "Checked out",
         "Vacant" => "Available",
         _ => string.IsNullOrWhiteSpace(Status) ? "Unknown" : Status.Trim()
     };
@@ -19,4 +19,3 @@
         _ => "status-neutral"
     };
 }
-

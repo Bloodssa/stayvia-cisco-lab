@@ -1,0 +1,314 @@
+@page "/bookings/{Id:long}"
+@layout PublicLayout
+@attribute [Authorize(Roles = UserRoles.Guest)]
+@using Microsoft.AspNetCore.Authorization
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Helpers
+@using db1.Services.Interfaces
+@using stayv.Security
+@inject IStayService StaySvc
+@inject IServiceRequestService ServiceRequestSvc
+@inject IHotelServiceService ServiceSvc
+@inject TimeProvider Clock
+@inject NavigationManager Nav
+
+<PageTitle>Booking #@Id · @HotelInfo.Name</PageTitle>
+
+@if (_bill is null)
+{
+    <PageHeader Title="Booking not found" Subtitle="This reservation does not exist or belongs to another account.">
+        <Actions>
+            <a class="btn-outline" href="/bookings">Back to my bookings</a>
+        </Actions>
+    </PageHeader>
+    <EmptyState IconName="calendar" Title="No matching booking" Text="@(_loadError ?? "Check your bookings list and try again.")" />
+}
+else
+{
+    var r = _bill.Reservation;
+    <PageHeader Title="@($"Booking #{r.ReservationId}")" Subtitle="@($"Requested {Format.Date(r.DateBooked)} · Room {r.RoomNumber} ({r.RoomTypeName})")">
+        <Actions>
+            <StatusBadge Status="@r.Status" />
+            @if (CanCancel)
+            {
+                <a class="btn-ghost-danger" href="/bookings/@Id?modal=cancel">Cancel booking</a>
+            }
+            <a class="btn-outline" href="/bookings">All bookings</a>
+        </Actions>
+    </PageHeader>
+
+    <div class="stack-lg">
+        <section class="panel">
+            <h2>Stay details</h2>
+            <div class="summary-rows">
+                <div class="summary-row">
+                    <span class="subtext">Room</span>
+                    <strong>Room @r.RoomNumber · @r.RoomTypeName</strong>
+                </div>
+                <div class="summary-row">
+                    <span class="subtext">Check-in</span>
+                    <span>@Format.Date(r.CheckInDate)</span>
+                </div>
+                <div class="summary-row">
+                    <span class="subtext">Check-out</span>
+                    <span>@Format.Date(r.CheckOutDate) (@r.Nights night(s))</span>
+                </div>
+                <div class="summary-row">
+                    <span class="subtext">Guests</span>
+                    <span>@r.NumGuests</span>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(r.Notes))
+                {
+                    <div class="summary-row">
+                        <span class="subtext">Notes</span>
+                        <span>@r.Notes</span>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Nightly charges</h2>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Night</th>
+                            <th scope="col">Rate type</th>
+                            <th scope="col" class="num">Rate</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var n in _bill.Nights)
+                        {
+                            <tr>
+                                <td>@Format.Date(n.Date)</td>
+                                <td>@n.Kind</td>
+                                <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(n.Rate)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Add-on services</h2>
+
+            @if (r.Status is ReservationStatuses.Confirmed or ReservationStatuses.CheckedIn)
+            {
+                <form method="post" @formname="guest-add-service" @onsubmit="HandleRequestService" style="margin-bottom: 16px;">
+                    <AntiforgeryToken />
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="gs-svc">Request a service</label>
+                            <select id="gs-svc" name="ServiceForm.ServiceId" class="input">
+                                @foreach (var svc in _services)
+                                {
+                                    <option value="@svc.ServiceId" selected="@(ServiceForm.ServiceId == svc.ServiceId)">
+                                        @svc.Name (@Format.Money(svc.Price))
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="gs-qty">Quantity</label>
+                            <input id="gs-qty" name="ServiceForm.Quantity" type="number" min="1" max="20" class="input" value="@ServiceForm.Quantity" />
+                        </div>
+                    </div>
+                    <div class="field" style="margin-top: 10px;">
+                        <label for="gs-notes">Notes (optional)</label>
+                        <input id="gs-notes" name="ServiceForm.Notes" type="text" maxlength="255" class="input" value="@ServiceForm.Notes" placeholder="Preferred time or instructions" />
+                    </div>
+                    <div style="margin-top: 12px;">
+                        <button type="submit" class="btn-lime btn-sm">Request service</button>
+                    </div>
+                </form>
+            }
+
+            @if (_bill.AddOns.Count == 0)
+            {
+                <p class="subtext">No add-on services requested.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Service</th>
+                                <th scope="col" class="num">Qty</th>
+                                <th scope="col">Status</th>
+                                <th scope="col" class="num">Subtotal</th>
+                                <th scope="col" class="actions-col">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in _bill.AddOns)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@item.ServiceName</strong>
+                                        @if (!string.IsNullOrWhiteSpace(item.Notes))
+                                        {
+                                            <span class="table-sub">@item.Notes</span>
+                                        }
+                                    </td>
+                                    <td class="num">@item.Quantity</td>
+                                    <td><StatusBadge Status="@item.Status" /></td>
+                                    <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(item.Subtotal)</td>
+                                    <td class="actions-col">
+                                        @if (item.Status == ServiceRequestStatuses.Pending)
+                                        {
+                                            <form method="post"
+                                                  @formname="@($"cancel-svc-{item.ReservationServiceId}")"
+                                                  @onsubmit="() => HandleCancelService(item.ReservationServiceId)">
+                                                <AntiforgeryToken />
+                                                <button type="submit" class="btn-ghost-danger btn-sm">Cancel request</button>
+                                            </form>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="panel">
+            <h2>Bill summary</h2>
+            <div class="summary-rows">
+                <div class="summary-row muted">
+                    <span>Room charges</span>
+                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.RoomCharges)</span>
+                </div>
+                <div class="summary-row muted">
+                    <span>Approved add-ons</span>
+                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.ApprovedAddOns)</span>
+                </div>
+                <div class="summary-row">
+                    <strong>Grand total</strong>
+                    <strong style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.GrandTotal)</strong>
+                </div>
+                <div class="summary-row muted">
+                    <span>Total paid</span>
+                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(_bill.TotalPaid)</span>
+                </div>
+                <div class="summary-row total">
+                    <span>Remaining balance</span>
+                    <span style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Max(0m, _bill.Balance))</span>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    @if (Modal == "cancel" && CanCancel)
+    {
+        <Modal Title="Cancel booking" CloseHref="@($"/bookings/{Id}")" Size="sm">
+            <ChildContent>
+                <p>Cancel <strong>Booking #@Id</strong> (Room @r.RoomNumber, @Format.Date(r.CheckInDate) – @Format.Date(r.CheckOutDate))?</p>
+                <form id="guest-cancel-form" method="post" @formname="guest-cancel-form" @onsubmit="HandleCancelBooking" style="margin-top: 12px;">
+                    <AntiforgeryToken />
+                    <div class="field">
+                        <label for="cancel-reason">Reason (optional)</label>
+                        <input id="cancel-reason" name="CancelReason" type="text" maxlength="255" class="input" placeholder="Change of plans" />
+                    </div>
+                </form>
+            </ChildContent>
+            <Footer>
+                <a class="btn-outline" href="/bookings/@Id">Keep booking</a>
+                <button type="submit" form="guest-cancel-form" class="btn-danger">Cancel booking</button>
+            </Footer>
+        </Modal>
+    }
+}
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    [Parameter] public long Id { get; set; }
+    [SupplyParameterFromQuery(Name = "modal")] public string? Modal { get; set; }
+
+    [SupplyParameterFromForm(FormName = "guest-add-service")] public GuestServiceFormModel ServiceForm { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "guest-cancel-form")] public string? CancelReason { get; set; }
+
+    private ReservationBill? _bill;
+    private IReadOnlyList<ServiceListItem> _services = [];
+    private string? _loadError;
+
+    private DateOnly Today => HotelTime.Today(Clock);
+    private bool CanCancel => _bill is not null
+        && _bill.Reservation.Status is ReservationStatuses.Pending or ReservationStatuses.Confirmed
+        && Today < _bill.Reservation.CheckInDate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var billTask = StaySvc.GetBillAsync(Id);
+        var svcTask = ServiceSvc.GetAllAsync();
+        await Task.WhenAll(billTask, svcTask);
+
+        if (!billTask.Result.Success || billTask.Result.Value is null)
+        {
+            _loadError = billTask.Result.Error;
+            return;
+        }
+        _bill = billTask.Result.Value;
+
+        if (svcTask.Result.Success && svcTask.Result.Value is not null)
+        {
+            _services = svcTask.Result.Value;
+            if (ServiceForm.ServiceId == 0 && _services.Count > 0)
+                ServiceForm.ServiceId = _services[0].ServiceId;
+        }
+        if (ServiceForm.Quantity <= 0) ServiceForm.Quantity = 1;
+    }
+
+    private async Task HandleRequestService()
+    {
+        var result = await ServiceRequestSvc.RequestAsync(Id, ServiceForm.ServiceId, ServiceForm.Quantity, ServiceForm.Notes);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", "Service request sent to the front desk.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not send service request.");
+        }
+        Nav.NavigateTo($"/bookings/{Id}");
+    }
+
+    private async Task HandleCancelService(long reservationServiceId)
+    {
+        var result = await ServiceRequestSvc.CancelRequestAsync(reservationServiceId);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", "Service request cancelled.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not cancel request.");
+        }
+        Nav.NavigateTo($"/bookings/{Id}");
+    }
+
+    private async Task HandleCancelBooking()
+    {
+        var result = await StaySvc.CancelAsync(Id, CancelReason);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", result.Value!);
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not cancel booking.");
+        }
+        Nav.NavigateTo($"/bookings/{Id}");
+    }
+
+    public sealed class GuestServiceFormModel
+    {
+        public long ServiceId { get; set; }
+        public int Quantity { get; set; } = 1;
+        public string? Notes { get; set; }
+    }
+}
+

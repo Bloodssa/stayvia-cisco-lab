@@ -1,10 +1,11 @@
 @page "/frontdesk/arrivals"
-@using db1.Entities
 @using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Helpers
 @using db1.Services.Interfaces
-@inject MockStore Store
-@inject IRoomTypeService RoomTypeSvc
-@inject IRoomService RoomSvc
+@using stayv.Security
+@inject IStayService StaySvc
+@inject TimeProvider Clock
 @inject NavigationManager Nav
 
 <PageTitle>Arrivals &amp; departures · Stayvia</PageTitle>
@@ -17,22 +18,19 @@
     <input type="hidden" name="tab" value="@ActiveTab" />
     <div class="field">
         <label for="arr-from">From date</label>
-        <input id="arr-from" name="from" type="date" class="input" value="@From" />
+        <input id="arr-from" name="from" type="date" class="input" value="@Format.DateIso(FromDate)" />
     </div>
     <div class="field">
         <label for="arr-to">To date</label>
-        <input id="arr-to" name="to" type="date" class="input" value="@To" />
+        <input id="arr-to" name="to" type="date" class="input" value="@Format.DateIso(ToDate)" />
     </div>
 </FilterBar>
 
-@if (!string.IsNullOrWhiteSpace(ActionNotice))
+@if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert alert-success" role="status">
-        @ActionNotice
-    </div>
+    <div class="alert" role="alert">@_loadError</div>
 }
-
-@if (FilteredRows.Count == 0)
+else if (_rows.Count == 0)
 {
     <EmptyState IconName="arrivals" Title="@($"No {ActiveTab} in range")" Text="Adjust the date range to see upcoming check-ins or check-outs." />
 }
@@ -53,37 +51,38 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var r in FilteredRows)
+                @foreach (var r in _rows)
                 {
-                    var guest = Store.GetUser(r.user_id);
-                    var room = _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id);
-                    var roomType = room is null ? null : _roomTypes.FirstOrDefault(rt => rt.RoomTypeId == room.RoomTypeId);
-                    var balance = Store.GetBalance(r);
                     <tr>
-                        <td><strong>#@r.reservation_id</strong></td>
+                        <td><strong>#@r.ReservationId</strong></td>
                         <td>
-                            <strong>@(guest?.full_name ?? "Guest")</strong>
-                            <span class="table-sub">@(guest?.contact_number ?? "")</span>
+                            <strong>@r.GuestName</strong>
+                            <span class="table-sub">@r.GuestContact</span>
                         </td>
                         <td>
-                            <strong>Room @(room?.RoomNumber ?? "—")</strong>
-                            <span class="table-sub">@(roomType?.Name ?? "")</span>
+                            <strong>Room @r.RoomNumber</strong>
+                            <span class="table-sub">@r.RoomTypeName</span>
                         </td>
-                        <td>@Format.Date(IsDepartures ? r.check_out_date : r.check_in_date)</td>
-                        <td class="num">@Store.GetNights(r)</td>
-                        <td class="num">@Format.Money(balance)</td>
-                        <td><StatusBadge Status="@r.status" /></td>
+                        <td>@Format.Date(IsDepartures ? r.CheckOutDate : r.CheckInDate)</td>
+                        <td class="num">@r.Nights</td>
+                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Max(0m, r.Balance))</td>
+                        <td><StatusBadge Status="@r.Status" /></td>
                         <td class="actions-col">
                             <div class="table-actions">
-                                @if (!IsDepartures && r.status is "Pending" or "Confirmed")
+                                @if (!IsDepartures && r.Status == ReservationStatuses.Confirmed && Today >= r.CheckInDate)
                                 {
-                                    <a class="btn-lime btn-sm" href="/frontdesk/arrivals?tab=arrivals&checkin=@r.reservation_id">Check in</a>
+                                    <form method="post"
+                                          @formname="@($"checkin-{r.ReservationId}")"
+                                          @onsubmit="() => HandleCheckIn(r.ReservationId, r.RoomNumber)">
+                                        <AntiforgeryToken />
+                                        <button type="submit" class="btn-lime btn-sm">Check in</button>
+                                    </form>
                                 }
-                                else if (IsDepartures && r.status == "Checked-in")
+                                else if (IsDepartures && r.Status == ReservationStatuses.CheckedIn)
                                 {
-                                    <a class="btn-lime btn-sm" href="/frontdesk/arrivals?tab=departures&checkout=@r.reservation_id">Check out</a>
+                                    <a class="btn-lime btn-sm" href="/frontdesk/reservations/@r.ReservationId?modal=checkout">Check out</a>
                                 }
-                                <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.reservation_id">View</a>
+                                <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.ReservationId">View</a>
                             </div>
                         </td>
                     </tr>
@@ -94,60 +93,52 @@ else
 }
 
 @code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
     [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
     [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
     [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
-    [SupplyParameterFromQuery(Name = "checkin")] public long? CheckInId { get; set; }
-    [SupplyParameterFromQuery(Name = "checkout")] public long? CheckOutId { get; set; }
-    [SupplyParameterFromQuery(Name = "notice")] public string? ActionNotice { get; set; }
 
-    private IReadOnlyList<RoomType> _roomTypes = [];
-    private IReadOnlyList<RoomListItem> _rooms = [];
+    private IReadOnlyList<ReservationRowDto> _rows = [];
+    private string? _loadError;
 
-    protected override async Task OnInitializedAsync()
-    {
-        var typesTask = RoomTypeSvc.GetAllAsync();
-        var roomsTask = RoomSvc.GetAllAsync();
-        await Task.WhenAll(typesTask, roomsTask);
-
-        if (typesTask.Result.Success && typesTask.Result.Value is not null)
-        {
-            _roomTypes = typesTask.Result.Value;
-        }
-        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
-        {
-            _rooms = roomsTask.Result.Value;
-        }
-
-        if (CheckInId.HasValue && Store.UpdateReservationStatus(CheckInId.Value, "Checked-in"))
-        {
-            Nav.NavigateTo($"/frontdesk/arrivals?tab={ActiveTab}&notice={Uri.EscapeDataString($"Checked in #{CheckInId.Value}")}");
-        }
-        else if (CheckOutId.HasValue && Store.UpdateReservationStatus(CheckOutId.Value, "Checked-out"))
-        {
-            Nav.NavigateTo($"/frontdesk/arrivals?tab={ActiveTab}&notice={Uri.EscapeDataString($"Checked out #{CheckOutId.Value}")}");
-        }
-    }
-
+    private DateOnly Today => HotelTime.Today(Clock);
     private bool IsDepartures => string.Equals(Tab, "departures", StringComparison.OrdinalIgnoreCase);
     private string ActiveTab => IsDepartures ? "departures" : "arrivals";
 
-    private DateOnly FromDate => DateOnly.TryParse(From, out var d) ? d : Store.Today.AddDays(-1);
-    private DateOnly ToDate => DateOnly.TryParse(To, out var d) ? d : Store.Today.AddDays(5);
+    private DateOnly FromDate => DateOnly.TryParse(From, out var d) ? d : Today.AddDays(-1);
+    private DateOnly ToDate => DateOnly.TryParse(To, out var d) ? d : Today.AddDays(5);
 
     private IReadOnlyList<TabItem> ViewTabs => new[]
     {
-        new TabItem("arrivals", "Arrivals", $"/frontdesk/arrivals?tab=arrivals&from={From}&to={To}"),
-        new TabItem("departures", "Departures", $"/frontdesk/arrivals?tab=departures&from={From}&to={To}")
+        new TabItem("arrivals", "Arrivals", $"/frontdesk/arrivals?tab=arrivals&from={Format.DateIso(FromDate)}&to={Format.DateIso(ToDate)}"),
+        new TabItem("departures", "Departures", $"/frontdesk/arrivals?tab=departures&from={Format.DateIso(FromDate)}&to={Format.DateIso(ToDate)}")
     };
 
-    private IReadOnlyList<ReservationRow> FilteredRows => Store.Reservations
-        .Where(r => r.status != "Cancelled")
-        .Where(r =>
+    protected override async Task OnInitializedAsync()
+    {
+        var result = IsDepartures
+            ? await StaySvc.GetDeparturesAsync(FromDate, ToDate)
+            : await StaySvc.GetArrivalsAsync(FromDate, ToDate);
+
+        if (!result.Success)
         {
-            var target = IsDepartures ? r.check_out_date : r.check_in_date;
-            return target >= FromDate && target <= ToDate;
-        })
-        .OrderBy(r => IsDepartures ? r.check_out_date : r.check_in_date)
-        .ToList();
+            _loadError = result.Error;
+            return;
+        }
+        _rows = result.Value!;
+    }
+
+    private async Task HandleCheckIn(long reservationId, string roomNumber)
+    {
+        var result = await StaySvc.CheckInAsync(reservationId);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", $"Room {roomNumber} checked in.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not check in.");
+        }
+        Nav.NavigateTo($"/frontdesk/arrivals?tab={ActiveTab}&from={Format.DateIso(FromDate)}&to={Format.DateIso(ToDate)}");
+    }
 }

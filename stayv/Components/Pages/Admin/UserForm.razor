@@ -1,6 +1,11 @@
 @page "/admin/users/new"
-@page "/admin/users/{Id:int}/edit"
-@inject MockStore Store
+@page "/admin/users/{Id:long}/edit"
+@using System.ComponentModel.DataAnnotations
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Services.Interfaces
+@using stayv.Security
+@inject IUserService UserSvc
 @inject NavigationManager Nav
 
 <PageTitle>@(IsEdit ? $"Edit {Form.FullName}" : "Add staff") · Stayvia</PageTitle>
@@ -11,103 +16,183 @@
     </Actions>
 </PageHeader>
 
-<EditForm Model="Form" FormName="user-form" OnValidSubmit="HandleSubmit" class="panel">
-    <FormSection Title="Profile" Description="Full name, login username and contact info.">
-        <div class="form-grid">
-            <div class="field">
-                <label for="usr-name">Full name</label>
-                <input id="usr-name" name="Form.FullName" type="text" class="input" value="@Form.FullName" placeholder="Clarissa Mendoza" />
-            </div>
-            <div class="field">
-                <label for="usr-username">Username</label>
-                <input id="usr-username" name="Form.Username" type="text" class="input" value="@Form.Username" placeholder="cmendoza" />
-            </div>
-        </div>
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert" role="alert">@_loadError</div>
+}
+else
+{
+    <EditForm Model="Form" FormName="user-form" method="post" OnValidSubmit="HandleSubmit" class="panel">
+        <DataAnnotationsValidator />
 
-        <div class="form-grid">
-            <div class="field">
-                <label for="usr-email">Email</label>
-                <input id="usr-email" name="Form.Email" type="email" class="input" value="@Form.Email" placeholder="name@stayvia.ph" />
-            </div>
-            <div class="field">
-                <label for="usr-contact">Contact number</label>
-                <input id="usr-contact" name="Form.ContactNumber" type="text" class="input" value="@Form.ContactNumber" placeholder="0917-555-0100" />
-            </div>
-        </div>
+        @if (!string.IsNullOrEmpty(_formError))
+        {
+            <div class="alert" role="alert" style="margin-bottom: 16px;">@_formError</div>
+        }
 
-        <div class="field">
-            <label for="usr-address">Address</label>
-            <input id="usr-address" name="Form.Address" type="text" class="input" value="@Form.Address" placeholder="Makati City, Metro Manila" />
-        </div>
-    </FormSection>
-
-    <FormSection Title="Access" Description="Staff role and initial credentials.">
-        <div class="form-grid">
-            <div class="field">
-                <label for="usr-role">Role</label>
-                <select id="usr-role" name="Form.Role" class="input">
-                    <option value="@UserRoles.FrontDesk" selected="@(Form.Role == UserRoles.FrontDesk)">Front desk</option>
-                    <option value="@UserRoles.Admin" selected="@(Form.Role == UserRoles.Admin)">Admin</option>
-                    @if (IsEdit && Form.Role == UserRoles.Guest)
-                    {
-                        <option value="@UserRoles.Guest" selected>Guest</option>
-                    }
-                </select>
-            </div>
-            @if (!IsEdit)
-            {
+        <FormSection Title="Profile" Description="Full name, login username and contact info.">
+            <div class="form-grid">
                 <div class="field">
-                    <label for="usr-pass">Temporary password</label>
-                    <input id="usr-pass" name="Form.TemporaryPassword" type="password" class="input" value="@Form.TemporaryPassword" placeholder="Minimum 8 characters" />
+                    <label for="usr-name">Full name</label>
+                    <InputText id="usr-name" @bind-Value="Form.FullName" class="input" maxlength="100" placeholder="Clarissa Mendoza" />
+                    <ValidationMessage For="() => Form.FullName" class="field-error" />
                 </div>
-            }
-        </div>
-    </FormSection>
+                <div class="field">
+                    <label for="usr-username">Username</label>
+                    <InputText id="usr-username" @bind-Value="Form.Username" class="input" maxlength="50" placeholder="cmendoza" />
+                    <ValidationMessage For="() => Form.Username" class="field-error" />
+                </div>
+            </div>
 
-    <div class="form-footer">
-        <a class="btn-outline" href="/admin/users">Cancel</a>
-        <button type="submit" class="btn-lime">@(IsEdit ? "Save changes" : "Create staff account")</button>
-    </div>
-</EditForm>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="usr-email">Email</label>
+                    <InputText id="usr-email" @bind-Value="Form.Email" type="email" class="input" maxlength="255" placeholder="name@stayvia.ph" />
+                    <ValidationMessage For="() => Form.Email" class="field-error" />
+                </div>
+                <div class="field">
+                    <label for="usr-contact">Contact number</label>
+                    <InputText id="usr-contact" @bind-Value="Form.ContactNumber" class="input" maxlength="25" placeholder="0917-555-0100" />
+                    <ValidationMessage For="() => Form.ContactNumber" class="field-error" />
+                </div>
+            </div>
+
+            <div class="field">
+                <label for="usr-address">Address</label>
+                <InputText id="usr-address" @bind-Value="Form.Address" class="input" maxlength="255" placeholder="Makati City, Metro Manila" />
+                <ValidationMessage For="() => Form.Address" class="field-error" />
+            </div>
+        </FormSection>
+
+        <FormSection Title="Access" Description="Staff role and initial credentials.">
+            <div class="form-grid">
+                <div class="field">
+                    <label for="usr-role">Role</label>
+                    <InputSelect id="usr-role" @bind-Value="Form.Role" class="input">
+                        <option value="@UserRoles.FrontDesk">Front desk</option>
+                        <option value="@UserRoles.Admin">Admin</option>
+                        @if (IsEdit && Form.Role == UserRoles.Guest)
+                        {
+                            <option value="@UserRoles.Guest">Guest</option>
+                        }
+                    </InputSelect>
+                </div>
+                @if (!IsEdit)
+                {
+                    <div class="field">
+                        <label for="usr-pass">Temporary password</label>
+                        <InputText id="usr-pass" @bind-Value="Form.TemporaryPassword" type="password" class="input" placeholder="Minimum 8 characters" />
+                        <ValidationMessage For="() => Form.TemporaryPassword" class="field-error" />
+                    </div>
+                }
+            </div>
+        </FormSection>
+
+        <div class="form-footer">
+            <a class="btn-outline" href="/admin/users">Cancel</a>
+            <button type="submit" class="btn-lime">@(IsEdit ? "Save changes" : "Create staff account")</button>
+        </div>
+    </EditForm>
+}
 
 @code {
-    [Parameter] public int? Id { get; set; }
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    [Parameter] public long? Id { get; set; }
     [SupplyParameterFromForm] public UserFormModel Form { get; set; } = new();
 
-    private bool IsEdit => Id.HasValue;
+    private string? _loadError;
+    private string? _formError;
 
-    protected override void OnInitialized()
+    private bool IsEdit => Id.HasValue;
+    private bool IsPost => HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
+
+    protected override async Task OnInitializedAsync()
     {
-        if (IsEdit && string.IsNullOrWhiteSpace(Form.FullName))
+        if (IsEdit && !IsPost)
         {
-            var existing = Store.GetUser(Id!.Value);
-            if (existing is not null)
+            var result = await UserSvc.GetByIdAsync(Id!.Value);
+            if (!result.Success || result.Value is null)
             {
-                Form.FullName = existing.full_name;
-                Form.Username = existing.username;
-                Form.Email = existing.email;
-                Form.ContactNumber = existing.contact_number;
-                Form.Address = existing.address;
-                Form.Role = existing.role;
+                _loadError = result.Error ?? "User not found.";
+                return;
             }
+
+            var existing = result.Value;
+            Form.FullName = existing.FullName;
+            Form.Username = existing.Username;
+            Form.Email = existing.Email;
+            Form.ContactNumber = existing.ContactNumber;
+            Form.Address = existing.Address;
+            Form.Role = existing.Role;
         }
+
         if (string.IsNullOrWhiteSpace(Form.Role)) Form.Role = UserRoles.FrontDesk;
     }
 
-    private void HandleSubmit()
+    private async Task HandleSubmit()
     {
-        Store.SaveUser(Id, Form.FullName, Form.Username, Form.Email, Form.Role, Form.ContactNumber, Form.Address);
+        var request = new SaveUserRequest(
+            Form.FullName,
+            Form.Username,
+            Form.Email,
+            Form.Role,
+            Form.ContactNumber,
+            Form.Address,
+            IsEdit ? null : Form.TemporaryPassword);
+
+        if (IsEdit)
+        {
+            var result = await UserSvc.UpdateAsync(Id!.Value, request);
+            if (!result.Success)
+            {
+                _formError = result.Error;
+                return;
+            }
+
+            if (HttpContext is not null)
+                FlashMessages.Set(HttpContext, "success", $"Changes to {Form.FullName.Trim()} were saved.");
+        }
+        else
+        {
+            var result = await UserSvc.CreateStaffAsync(request);
+            if (!result.Success)
+            {
+                _formError = result.Error;
+                return;
+            }
+
+            if (HttpContext is not null)
+                FlashMessages.Set(HttpContext, "success", $"Staff account for {Form.FullName.Trim()} was created.");
+        }
+
         Nav.NavigateTo("/admin/users");
     }
 
     public sealed class UserFormModel
     {
+        [Required(ErrorMessage = "Full name is required.")]
+        [StringLength(100, MinimumLength = 2, ErrorMessage = "Full name must be 2–100 characters.")]
         public string FullName { get; set; } = "";
+
+        [Required(ErrorMessage = "Username is required.")]
+        [StringLength(50, MinimumLength = 3, ErrorMessage = "Username must be 3–50 characters.")]
         public string Username { get; set; } = "";
+
+        [Required(ErrorMessage = "Email is required.")]
+        [EmailAddress(ErrorMessage = "Enter a valid email address.")]
+        [StringLength(255)]
         public string Email { get; set; } = "";
+
+        [StringLength(25)]
         public string ContactNumber { get; set; } = "";
+
+        [StringLength(255)]
         public string Address { get; set; } = "";
+
+        [Required]
         public string Role { get; set; } = UserRoles.FrontDesk;
+
         public string TemporaryPassword { get; set; } = "";
     }
 }

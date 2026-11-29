@@ -5,7 +5,7 @@
 @using db1.Services.Interfaces
 @inject IRoomTypeService RoomTypeSvc
 @inject IRoomService RoomSvc
-@inject IReservationService ReservationSvc
+@inject IStayService StaySvc
 @inject IPricingService PricingSvc
 @inject IRoomImageStorage ImageStorage
 @inject IWebHostEnvironment Env
@@ -243,18 +243,15 @@ else
 
         if (HasValidDates)
         {
-            var checkIn = ParsedCheckIn!.Value.ToDateTime(TimeOnly.MinValue);
-            var checkOut = ParsedCheckOut!.Value.ToDateTime(TimeOnly.MinValue);
-
-            var availability = await ReservationSvc.GetAvailableRoomsAsync(checkIn, checkOut);
-            if (!availability.Success)
+            var unavailable = await StaySvc.GetUnavailableRoomIdsAsync(ParsedCheckIn!.Value, ParsedCheckOut!.Value);
+            if (!unavailable.Success)
             {
-                loadError = availability.Error ?? "Could not check availability. Please try again.";
+                loadError = unavailable.Error ?? "Could not check availability. Please try again.";
                 return;
             }
 
-            var availableIds = availability.Value!.Select(a => a.RoomId).ToHashSet();
-            rooms = rooms.Where(r => availableIds.Contains(r.RoomId));
+            var unavailableIds = unavailable.Value!.ToHashSet();
+            rooms = rooms.Where(r => !unavailableIds.Contains(r.RoomId) && r.Status != db1.Entities.Enums.RoomStatuses.Maintenance);
 
             var roomList = rooms.ToList();
             rooms = roomList;

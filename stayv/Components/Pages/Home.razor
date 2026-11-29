@@ -4,7 +4,6 @@
 @using db1.Entities.Dto
 @using db1.Helpers
 @using db1.Services.Interfaces
-@inject MockStore Store
 @inject IRoomTypeService RoomTypeSvc
 @inject IRoomService RoomSvc
 @inject ISeasonalRateService SeasonalRateSvc
@@ -55,7 +54,7 @@
                        name="checkIn"
                        type="date"
                        class="input"
-                       min="@Format.DateIso(Store.Today)" />
+                       min="@Format.DateIso(Today)" />
             </div>
             <div class="field">
                 <label for="home-checkout">Check-out</label>
@@ -63,7 +62,7 @@
                        name="checkOut"
                        type="date"
                        class="input"
-                       min="@Format.DateIso(Store.Today.AddDays(1))" />
+                       min="@Format.DateIso(Today.AddDays(1))" />
             </div>
             <div class="field">
                 <label for="home-guests">Guests</label>

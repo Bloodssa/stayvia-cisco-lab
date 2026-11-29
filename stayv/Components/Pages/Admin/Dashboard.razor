@@ -1,11 +1,8 @@
 ﻿@page "/admin"
-@using db1.Entities
 @using db1.Entities.Dto
 @using db1.Entities.Enums
 @using db1.Services.Interfaces
-@inject MockStore Store
-@inject IRoomTypeService RoomTypeSvc
-@inject IRoomService RoomSvc
+@inject IStayService StaySvc
 
 <PageTitle>Overview · Stayvia</PageTitle>
 
@@ -17,23 +14,23 @@
 </PageHeader>
 
 <div class="stat-grid">
-    <StatCard Label="Occupancy today" Value="@($"{OccupancyPercent:0}%")" Hint="@($"{OccupiedRooms} / {_rooms.Count} rooms occupied")" />
-    <StatCard Label="Reservations this month" Value="@MonthReservations.Count.ToString()" Hint="Active &amp; completed" />
-    <StatCard Label="Revenue this month" Value="@Format.Money(MonthRevenue)" Hint="Collected payments" />
-    <StatCard Label="Outstanding balances" Value="@Format.Money(OutstandingBalances)" Hint="Across open stays" />
+    <StatCard Label="Occupancy today" Value="@($"{OccupancyPercent:0}%")" Hint="@($"{_stats?.OccupiedRooms ?? 0} / {_stats?.TotalRooms ?? 0} rooms occupied")" />
+    <StatCard Label="Reservations this month" Value="@(_stats?.MonthReservationsCount.ToString() ?? "0")" Hint="Active &amp; completed" />
+    <StatCard Label="Revenue this month" Value="@Format.Money(_stats?.MonthRevenue ?? 0m)" Hint="Collected payments" />
+    <StatCard Label="Outstanding balances" Value="@Format.Money(_stats?.OutstandingBalances ?? 0m)" Hint="Across open stays" />
 </div>
 
 <div class="dash-grid">
     <section class="panel">
         <h2>Revenue by room type</h2>
         <div class="bar-list">
-            @foreach (var item in RevenueByRoomType)
+            @foreach (var item in _revenueByType)
             {
                 var pct = MaxTypeRevenue > 0 ? (int)Math.Round((item.Revenue / MaxTypeRevenue) * 100m) : 0;
                 <div class="bar-item">
                     <div class="bar-head">
-                        <span>@item.Name</span>
-                        <span>@Format.Money(item.Revenue)</span>
+                        <span>@item.RoomTypeName</span>
+                        <span style="font-variant-numeric: tabular-nums;">@Format.Money(item.Revenue)</span>
                     </div>
                     <div class="bar-track" aria-hidden="true">
                         <div class="bar-fill" style="width: @(pct)%;"></div>
@@ -51,15 +48,15 @@
         <div class="summary-rows">
             <div class="summary-row">
                 <span><StatusBadge Status="@RoomStatuses.Vacant" /></span>
-                <strong>@AvailableRooms rooms</strong>
+                <strong>@(_stats?.VacantRooms ?? 0) rooms</strong>
             </div>
             <div class="summary-row">
                 <span><StatusBadge Status="@RoomStatuses.Occupied" /></span>
-                <strong>@OccupiedRooms rooms</strong>
+                <strong>@(_stats?.OccupiedRooms ?? 0) rooms</strong>
             </div>
             <div class="summary-row">
                 <span><StatusBadge Status="@RoomStatuses.Maintenance" /></span>
-                <strong>@MaintenanceRooms rooms</strong>
+                <strong>@(_stats?.MaintenanceRooms ?? 0) rooms</strong>
             </div>
         </div>
     </section>
@@ -70,81 +67,63 @@
         <h2>Recent reservations</h2>
         <a class="btn-outline btn-sm" href="/frontdesk/reservations">All reservations</a>
     </div>
-    <div class="table-wrap">
-        <table class="table">
-            <thead>
-                <tr>
-                    <th scope="col">Res #</th>
-                    <th scope="col">Guest</th>
-                    <th scope="col">Room</th>
-                    <th scope="col">Check-in</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" class="num">Total</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var r in Store.Reservations.OrderByDescending(x => x.date_booked).ThenByDescending(x => x.reservation_id).Take(5))
-                {
-                    var guest = Store.GetUser(r.user_id);
-                    var room = GetRoom(r.room_id);
+    @if (_recent.Count == 0)
+    {
+        <EmptyState IconName="calendar" Title="No reservations yet" Text="Recent bookings will appear here." />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
                     <tr>
-                        <td><a href="/frontdesk/reservations/@r.reservation_id"><strong>#@r.reservation_id</strong></a></td>
-                        <td>@(guest?.full_name ?? "Guest")</td>
-                        <td>Room @(room?.RoomNumber ?? "—")</td>
-                        <td>@Format.Date(r.check_in_date)</td>
-                        <td><StatusBadge Status="@r.status" /></td>
-                        <td class="num">@Format.Money(r.total_amount)</td>
+                        <th scope="col">Res #</th>
+                        <th scope="col">Guest</th>
+                        <th scope="col">Room</th>
+                        <th scope="col">Check-in</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="num">Total</th>
                     </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+                </thead>
+                <tbody>
+                    @foreach (var r in _recent)
+                    {
+                        <tr>
+                            <td><a href="/frontdesk/reservations/@r.ReservationId"><strong>#@r.ReservationId</strong></a></td>
+                            <td>@r.GuestName</td>
+                            <td>Room @r.RoomNumber</td>
+                            <td>@Format.Date(r.CheckInDate)</td>
+                            <td><StatusBadge Status="@r.Status" /></td>
+                            <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(r.GrandTotal)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
 </section>
 
 @code {
-    private IReadOnlyList<RoomType> _roomTypes = [];
-    private IReadOnlyList<RoomListItem> _rooms = [];
+    private DashboardStatsDto? _stats;
+    private IReadOnlyList<RoomTypeRevenueItem> _revenueByType = [];
+    private IReadOnlyList<ReservationRowDto> _recent = [];
+
+    private double OccupancyPercent => _stats is null || _stats.TotalRooms == 0
+        ? 0
+        : (_stats.OccupiedRooms * 100.0) / _stats.TotalRooms;
+
+    private decimal MaxTypeRevenue => _revenueByType.Count == 0 ? 0 : _revenueByType.Max(x => x.Revenue);
 
     protected override async Task OnInitializedAsync()
     {
-        var typesTask = RoomTypeSvc.GetAllAsync();
-        var roomsTask = RoomSvc.GetAllAsync();
-        await Task.WhenAll(typesTask, roomsTask);
+        var statsTask = StaySvc.GetDashboardStatsAsync();
+        var revTask = StaySvc.GetRevenueByRoomTypeAsync(null, null);
+        var recentTask = StaySvc.GetRecentAsync(5);
 
-        if (typesTask.Result.Success && typesTask.Result.Value is not null)
-        {
-            _roomTypes = typesTask.Result.Value;
-        }
-        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
-        {
-            _rooms = roomsTask.Result.Value;
-        }
+        await Task.WhenAll(statsTask, revTask, recentTask);
+
+        if (statsTask.Result.Success) _stats = statsTask.Result.Value;
+        if (revTask.Result.Success && revTask.Result.Value is not null) _revenueByType = revTask.Result.Value;
+        if (recentTask.Result.Success && recentTask.Result.Value is not null) _recent = recentTask.Result.Value;
     }
-
-    private RoomListItem? GetRoom(long id) => _rooms.FirstOrDefault(r => r.RoomId == id);
-
-    private int AvailableRooms => _rooms.Count(r => r.Status == RoomStatuses.Vacant);
-    private int OccupiedRooms => _rooms.Count(r => r.Status == RoomStatuses.Occupied);
-    private int MaintenanceRooms => _rooms.Count(r => r.Status == RoomStatuses.Maintenance);
-    private double OccupancyPercent => _rooms.Count == 0 ? 0 : (OccupiedRooms * 100.0) / _rooms.Count;
-
-    private IReadOnlyList<ReservationRow> MonthReservations => Store.Reservations
-        .Where(r => r.status != "Cancelled")
-        .ToList();
-
-    private decimal MonthRevenue => Store.Payments.Sum(p => p.amount_paid);
-    private decimal OutstandingBalances => MonthReservations.Sum(r => Store.GetBalance(r));
-
-    private IReadOnlyList<(string Name, decimal Revenue)> RevenueByRoomType => _roomTypes
-        .Select(rt =>
-        {
-            var rev = Store.Reservations
-                .Where(r => r.status != "Cancelled" && GetRoom(r.room_id)?.RoomTypeId == rt.RoomTypeId)
-                .Sum(r => r.total_amount);
-            return (rt.Name, rev);
-        })
-        .OrderByDescending(x => x.rev)
-        .ToList();
-
-    private decimal MaxTypeRevenue => RevenueByRoomType.Count == 0 ? 0 : RevenueByRoomType.Max(x => x.Revenue);
 }

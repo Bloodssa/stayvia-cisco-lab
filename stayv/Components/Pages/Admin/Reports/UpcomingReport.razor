@@ -1,8 +1,9 @@
 @page "/admin/reports/upcoming"
 @using db1.Entities.Dto
+@using db1.Helpers
 @using db1.Services.Interfaces
-@inject MockStore Store
-@inject IRoomService RoomSvc
+@inject IStayService StaySvc
+@inject TimeProvider Clock
 
 <PageTitle>Upcoming check-ins &amp; check-outs · Stayvia</PageTitle>
 
@@ -22,7 +23,7 @@
 
 @if (Export == "pdf")
 {
-    <div class="alert alert-success no-print" role="status">PDF export queued for Upcoming check-ins / check-outs (UI mock only).</div>
+    <div class="alert alert-success no-print" role="status">PDF export queued for Upcoming check-ins / check-outs (UI preview).</div>
 }
 
 <FilterBar Action="/admin/reports/upcoming" ResetHref="/admin/reports/upcoming">
@@ -39,7 +40,7 @@
 <div class="stat-grid">
     <StatCard Label="Scheduled arrivals" Value="@ArrivalsCount.ToString()" />
     <StatCard Label="Scheduled departures" Value="@DeparturesCount.ToString()" />
-    <StatCard Label="Total movements" Value="@Upcoming.Count.ToString()" />
+    <StatCard Label="Total movements" Value="@_upcoming.Count.ToString()" />
 </div>
 
 <div class="table-wrap">
@@ -55,17 +56,15 @@
             </tr>
         </thead>
         <tbody>
-            @foreach (var r in Upcoming)
+            @foreach (var r in _upcoming)
             {
-                var guest = Store.GetUser(r.user_id);
-                var room = _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id);
                 <tr>
-                    <td><strong>#@r.reservation_id</strong></td>
-                    <td>@(guest?.full_name ?? "Guest")</td>
-                    <td>Room @(room?.RoomNumber ?? "—")</td>
-                    <td>@Format.Date(r.check_in_date)</td>
-                    <td>@Format.Date(r.check_out_date)</td>
-                    <td><StatusBadge Status="@r.status" /></td>
+                    <td><strong>#@r.ReservationId</strong></td>
+                    <td>@r.GuestName</td>
+                    <td>Room @r.RoomNumber</td>
+                    <td>@Format.Date(r.CheckInDate)</td>
+                    <td>@Format.Date(r.CheckOutDate)</td>
+                    <td><StatusBadge Status="@r.Status" /></td>
                 </tr>
             }
         </tbody>
@@ -77,28 +76,30 @@
     [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
     [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
 
-    private IReadOnlyList<RoomListItem> _rooms = [];
+    private IReadOnlyList<ReservationRowDto> _upcoming = [];
+
+    private DateOnly Today => HotelTime.Today(Clock);
+    private DateOnly FromDate => DateOnly.TryParse(From, out var d) ? d : Today;
+    private DateOnly ToDate => DateOnly.TryParse(To, out var d) ? d : Today.AddDays(7);
+
+    private int ArrivalsCount => _upcoming.Count(r => r.CheckInDate >= FromDate && r.CheckInDate <= ToDate);
+    private int DeparturesCount => _upcoming.Count(r => r.CheckOutDate >= FromDate && r.CheckOutDate <= ToDate);
 
     protected override async Task OnInitializedAsync()
     {
-        var result = await RoomSvc.GetAllAsync();
-        if (result.Success && result.Value is not null)
+        var arrTask = StaySvc.GetArrivalsAsync(FromDate, ToDate);
+        var depTask = StaySvc.GetDeparturesAsync(FromDate, ToDate);
+        await Task.WhenAll(arrTask, depTask);
+
+        var combined = new Dictionary<long, ReservationRowDto>();
+        if (arrTask.Result.Success && arrTask.Result.Value is not null)
         {
-            _rooms = result.Value;
+            foreach (var r in arrTask.Result.Value) combined[r.ReservationId] = r;
         }
+        if (depTask.Result.Success && depTask.Result.Value is not null)
+        {
+            foreach (var r in depTask.Result.Value) combined[r.ReservationId] = r;
+        }
+        _upcoming = combined.Values.OrderBy(r => r.CheckInDate).ToList();
     }
-
-    private DateOnly FromDate => DateOnly.TryParse(From, out var d) ? d : Store.Today;
-    private DateOnly ToDate => DateOnly.TryParse(To, out var d) ? d : Store.Today.AddDays(7);
-
-    private IReadOnlyList<ReservationRow> Upcoming => Store.Reservations
-        .Where(r => r.status != "Cancelled")
-        .Where(r => (r.check_in_date >= FromDate && r.check_in_date <= ToDate)
-                 || (r.check_out_date >= FromDate && r.check_out_date <= ToDate))
-        .OrderBy(r => r.check_in_date)
-        .ToList();
-
-    private int ArrivalsCount => Upcoming.Count(r => r.check_in_date >= FromDate && r.check_in_date <= ToDate);
-    private int DeparturesCount => Upcoming.Count(r => r.check_out_date >= FromDate && r.check_out_date <= ToDate);
 }
-

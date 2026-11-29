@@ -1,4 +1,5 @@
 ﻿using db1.Entities;
+using db1.Entities.Dto;
 
 namespace db1.Repositories.Interfaces
 {
@@ -10,7 +11,12 @@ namespace db1.Repositories.Interfaces
         Task<User?> GetByEmailAsync(string email);
         Task<bool> UsernameExistsAsync(string username);
         Task<bool> EmailExistsAsync(string email);
+        Task<bool> UsernameExistsAsync(string username, long? excludeId);
+        Task<bool> EmailExistsAsync(string email, long? excludeId);
         Task<long> CreateAsync(User user);
         Task LinkGoogleAsync(long userId, string googleId);
+
+        Task<IReadOnlyList<UserListItem>> GetAllAsync(bool excludeAdmin);
+        Task<bool> UpdateAsync(User user);
     }
 }

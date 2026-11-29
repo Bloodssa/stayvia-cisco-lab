@@ -30,7 +30,7 @@ namespace stayv.Extensions
             services.AddScoped<ICurrentUser, BlazorCurrentUser>();
 
             // repositories
-            services.AddTransient<IUserRepository, UserRepository>();
+            services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<IRoomTypeRepository, RoomTypeRepository>();
             services.AddScoped<IRoomImageRepository, RoomImageRepository>();
             services.AddScoped<IRoomRepository, RoomRepository>();
@@ -38,18 +38,23 @@ namespace stayv.Extensions
             services.AddScoped<IHotelServiceRepository, HotelServiceRepository>();
             services.AddTransient<IServiceCatalogRepository, ServiceCatalogRepository>();
             services.AddTransient<IReservationRepository, ReservationRepository>();
-            services.AddTransient<IPaymentRepository, PaymentRepository>();
+            services.AddScoped<IStayRepository, StayRepository>();
+            services.AddScoped<IReservationServiceLineRepository, ReservationServiceLineRepository>();
+            services.AddScoped<IPaymentRepository, PaymentRepository>();
 
             // services
             services.AddTransient<IAuthService, AuthService>();
+            services.AddScoped<IUserService, UserService>();
             services.AddScoped<IRoomTypeService, RoomTypeService>();
             services.AddScoped<IRoomService, RoomService>();
             services.AddScoped<ISeasonalRateService, SeasonalRateService>();
             services.AddScoped<IHotelServiceService, HotelServiceService>();
             services.AddScoped<IPricingService, PricingService>();
+            services.AddScoped<IStayService, StayService>();
+            services.AddScoped<IServiceRequestService, ServiceRequestService>();
             services.AddScoped<stayv.Services.RoomImageStorage>();
             services.AddTransient<IReservationService, ReservationService>();
-            services.AddTransient<IPaymentService, PaymentService>();
+            services.AddScoped<IPaymentService, PaymentService>();
             services.AddTransient<IServiceCatalogService, ServiceCatalogService>();
 
             return services;

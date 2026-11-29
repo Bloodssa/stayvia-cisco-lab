@@ -13,5 +13,7 @@ namespace db1.Entities
         public string Status { get; set; } = "Pending"; // Pending, Confirmed, CheckedIn, CheckedOut, Cancelled
         public DateTime DateBooked { get; set; }
         public decimal TotalAmount { get; set; }
+        public int NumGuests { get; set; } = 1;
+        public string? Notes { get; set; }
     }
 }

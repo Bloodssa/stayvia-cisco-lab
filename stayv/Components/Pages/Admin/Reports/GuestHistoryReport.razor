@@ -1,12 +1,13 @@
 @page "/admin/reports/guest-history"
 @using db1.Entities.Dto
+@using db1.Entities.Enums
 @using db1.Services.Interfaces
-@inject MockStore Store
-@inject IRoomService RoomSvc
+@inject IStayService StaySvc
+@inject IUserService UserSvc
 
 <PageTitle>Guest transaction history · Stayvia</PageTitle>
 
-<PageHeader Title="Guest transaction history" Subtitle="@(SelectedGuest is null ? "All guests" : $"Ledger for {SelectedGuest.full_name}")">
+<PageHeader Title="Guest transaction history" Subtitle="@(SelectedGuest is null ? "All guests" : $"Ledger for {SelectedGuest.FullName}")">
     <Actions>
         <a class="btn-outline" href="/admin/reports">All reports</a>
         <a class="btn-outline" href="/admin/reports/guest-history?guestId=@SelectedGuestId&export=pdf">
@@ -22,7 +23,7 @@
 
 @if (Export == "pdf")
 {
-    <div class="alert alert-success no-print" role="status">PDF export queued for Guest transaction history (UI mock only).</div>
+    <div class="alert alert-success no-print" role="status">PDF export queued for Guest transaction history (UI preview).</div>
 }
 
 <FilterBar Action="/admin/reports/guest-history" ResetHref="/admin/reports/guest-history">
@@ -31,7 +32,7 @@
         <select id="gh-guest" name="guestId" class="input">
             @foreach (var g in Guests)
             {
-                <option value="@g.user_id" selected="@(SelectedGuestId == g.user_id)">@g.full_name (@g.email)</option>
+                <option value="@g.UserId" selected="@(SelectedGuestId == g.UserId)">@g.FullName (@g.Email)</option>
             }
         </select>
     </div>
@@ -59,14 +60,13 @@
         <tbody>
             @foreach (var r in GuestReservations)
             {
-                var room = _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id);
                 <tr>
-                    <td><strong>#@r.reservation_id</strong></td>
-                    <td>Room @(room?.RoomNumber ?? "—")</td>
-                    <td>@Format.Date(r.check_in_date) – @Format.Date(r.check_out_date)</td>
-                    <td><StatusBadge Status="@r.status" /></td>
-                    <td class="num">@Format.Money(r.total_amount)</td>
-                    <td class="num">@Format.Money(Store.GetPaidAmount(r.reservation_id))</td>
+                    <td><strong>#@r.ReservationId</strong></td>
+                    <td>Room @r.RoomNumber</td>
+                    <td>@Format.Date(r.CheckInDate) – @Format.Date(r.CheckOutDate)</td>
+                    <td><StatusBadge Status="@r.Status" /></td>
+                    <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(r.GrandTotal)</td>
+                    <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(r.AmountPaid)</td>
                 </tr>
             }
         </tbody>
@@ -77,31 +77,34 @@
     [SupplyParameterFromQuery(Name = "guestId")] public long? GuestId { get; set; }
     [SupplyParameterFromQuery(Name = "export")] public string? Export { get; set; }
 
-    private IReadOnlyList<RoomListItem> _rooms = [];
+    private IReadOnlyList<UserListItem> _users = [];
+    private IReadOnlyList<ReservationRowDto> _reservations = [];
 
     protected override async Task OnInitializedAsync()
     {
-        var result = await RoomSvc.GetAllAsync();
-        if (result.Success && result.Value is not null)
-        {
-            _rooms = result.Value;
-        }
+        var usersTask = UserSvc.GetAllAsync();
+        var resTask = StaySvc.SearchAsync(new ReservationQuery(Page: 1, PageSize: 100));
+        await Task.WhenAll(usersTask, resTask);
+
+        if (usersTask.Result.Success && usersTask.Result.Value is not null)
+            _users = usersTask.Result.Value;
+        if (resTask.Result.Success && resTask.Result.Value is not null)
+            _reservations = resTask.Result.Value.Items;
     }
 
-    private IReadOnlyList<UserRow> Guests => Store.Users
-        .Where(u => u.role == UserRoles.Guest)
-        .OrderBy(u => u.full_name)
+    private IReadOnlyList<UserListItem> Guests => _users
+        .Where(u => u.Role == UserRoles.Guest)
+        .OrderBy(u => u.FullName)
         .ToList();
 
-    private long SelectedGuestId => GuestId ?? (Guests.Count > 0 ? Guests[0].user_id : 0);
-    private UserRow? SelectedGuest => Store.GetUser(SelectedGuestId);
+    private long SelectedGuestId => GuestId ?? (Guests.Count > 0 ? Guests[0].UserId : 0);
+    private UserListItem? SelectedGuest => _users.FirstOrDefault(u => u.UserId == SelectedGuestId);
 
-    private IReadOnlyList<ReservationRow> GuestReservations => Store.Reservations
-        .Where(r => r.user_id == SelectedGuestId)
-        .OrderByDescending(r => r.check_in_date)
+    private IReadOnlyList<ReservationRowDto> GuestReservations => _reservations
+        .Where(r => r.UserId == SelectedGuestId)
+        .OrderByDescending(r => r.CheckInDate)
         .ToList();
 
-    private decimal TotalBilled => GuestReservations.Where(r => r.status != "Cancelled").Sum(r => r.total_amount);
-    private decimal TotalPaid => GuestReservations.Sum(r => Store.GetPaidAmount(r.reservation_id));
+    private decimal TotalBilled => GuestReservations.Where(r => r.Status != ReservationStatuses.Cancelled).Sum(r => r.GrandTotal);
+    private decimal TotalPaid => GuestReservations.Sum(r => r.AmountPaid);
 }
-

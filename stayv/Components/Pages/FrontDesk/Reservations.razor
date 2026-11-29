@@ -1,10 +1,8 @@
 @page "/frontdesk/reservations"
-@using db1.Entities
 @using db1.Entities.Dto
+@using db1.Entities.Enums
 @using db1.Services.Interfaces
-@inject MockStore Store
-@inject IRoomTypeService RoomTypeSvc
-@inject IRoomService RoomSvc
+@inject IStayService StaySvc
 
 <PageTitle>Reservations · Stayvia</PageTitle>
 
@@ -22,16 +20,16 @@
 <FilterBar Action="/frontdesk/reservations" ResetHref="/frontdesk/reservations">
     <input type="hidden" name="tab" value="@ActiveTab" />
     <div class="field">
-        <label for="res-search">Search guest or #</label>
-        <input id="res-search" name="q" type="search" class="input" value="@Query" placeholder="Name or 1001..." />
+        <label for="res-search">Search guest, room or #</label>
+        <input id="res-search" name="q" type="search" class="input" value="@Query" placeholder="Name, 204, 1001..." />
     </div>
     <div class="field">
         <label for="res-status">Status</label>
         <select id="res-status" name="status" class="input">
             <option value="">All statuses</option>
-            @foreach (var st in AllStatuses)
+            @foreach (var st in ReservationStatuses.All)
             {
-                <option value="@st" selected="@(string.Equals(Status, st, StringComparison.OrdinalIgnoreCase))">@st</option>
+                <option value="@st" selected="@(string.Equals(Status, st, StringComparison.OrdinalIgnoreCase))">@StatusLabels.Reservation(st)</option>
             }
         </select>
     </div>
@@ -45,7 +43,11 @@
     </div>
 </FilterBar>
 
-@if (PagedReservations.Count == 0)
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert" role="alert">@_loadError</div>
+}
+else if (_paged.Items.Count == 0)
 {
     <EmptyState IconName="calendar" Title="No reservations found" Text="Try adjusting your search or date filters.">
         <Action>
@@ -72,30 +74,26 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var r in PagedReservations)
+                @foreach (var r in _paged.Items)
                 {
-                    var guest = Store.GetUser(r.user_id);
-                    var room = _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id);
-                    var roomType = room is null ? null : _roomTypes.FirstOrDefault(rt => rt.RoomTypeId == room.RoomTypeId);
-                    var balance = Store.GetBalance(r);
                     <tr>
-                        <td><strong>#@r.reservation_id</strong></td>
+                        <td><strong>#@r.ReservationId</strong></td>
                         <td>
-                            <strong>@(guest?.full_name ?? "Guest")</strong>
-                            <span class="table-sub">@(guest?.contact_number ?? "")</span>
+                            <strong>@r.GuestName</strong>
+                            <span class="table-sub">@r.GuestContact</span>
                         </td>
                         <td>
-                            <strong>@(room?.RoomNumber ?? "—")</strong>
-                            <span class="table-sub">@(roomType?.Name ?? "")</span>
+                            <strong>Room @r.RoomNumber</strong>
+                            <span class="table-sub">@r.RoomTypeName</span>
                         </td>
-                        <td>@Format.Date(r.check_in_date)</td>
-                        <td>@Format.Date(r.check_out_date)</td>
-                        <td class="num">@Store.GetNights(r)</td>
-                        <td class="num">@Format.Money(r.total_amount)</td>
-                        <td class="num">@Format.Money(balance)</td>
-                        <td><StatusBadge Status="@r.status" /></td>
+                        <td>@Format.Date(r.CheckInDate)</td>
+                        <td>@Format.Date(r.CheckOutDate)</td>
+                        <td class="num">@r.Nights</td>
+                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(r.GrandTotal)</td>
+                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Max(0m, r.Balance))</td>
+                        <td><StatusBadge Status="@r.Status" /></td>
                         <td class="actions-col">
-                            <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.reservation_id">View</a>
+                            <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.ReservationId">View</a>
                         </td>
                     </tr>
                 }
@@ -103,7 +101,7 @@ else
         </table>
     </div>
 
-    <Pagination CurrentPage="@CurrentPage" TotalPages="@TotalPages" TotalItems="@FilteredReservations.Count" PageUrl="@BuildPageUrl" />
+    <Pagination CurrentPage="@_paged.Page" TotalPages="@_paged.TotalPages" TotalItems="@_paged.TotalCount" PageUrl="@BuildPageUrl" />
 }
 
 @code {
@@ -114,85 +112,57 @@ else
     [SupplyParameterFromQuery(Name = "to")] public string? To { get; set; }
     [SupplyParameterFromQuery(Name = "page")] public int? Page { get; set; }
 
-    private IReadOnlyList<RoomType> _roomTypes = [];
-    private IReadOnlyList<RoomListItem> _rooms = [];
+    private const int PageSize = 10;
 
-    protected override async Task OnInitializedAsync()
-    {
-        var typesTask = RoomTypeSvc.GetAllAsync();
-        var roomsTask = RoomSvc.GetAllAsync();
-        await Task.WhenAll(typesTask, roomsTask);
-
-        if (typesTask.Result.Success && typesTask.Result.Value is not null)
-        {
-            _roomTypes = typesTask.Result.Value;
-        }
-        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
-        {
-            _rooms = roomsTask.Result.Value;
-        }
-    }
-
-    private const int PageSize = 6;
-    private static readonly string[] AllStatuses = ["Pending", "Confirmed", "Checked-in", "Checked-out", "Cancelled"];
+    private PagedResult<ReservationRowDto> _paged = new([], 0, 1, PageSize);
+    private IReadOnlyDictionary<string, int> _counts = new Dictionary<string, int>();
+    private string? _loadError;
 
     private string ActiveTab => string.IsNullOrWhiteSpace(Tab) ? "All" : Tab!;
 
-    private IReadOnlyList<TabItem> StatusTabs => new[]
+    protected override async Task OnInitializedAsync()
     {
-        new TabItem("All", "All", "/frontdesk/reservations", Store.Reservations.Count),
-        new TabItem("Pending", "Pending", "/frontdesk/reservations?tab=Pending", Store.Reservations.Count(r => r.status == "Pending")),
-        new TabItem("Confirmed", "Confirmed", "/frontdesk/reservations?tab=Confirmed", Store.Reservations.Count(r => r.status == "Confirmed")),
-        new TabItem("Checked-in", "Checked-in", "/frontdesk/reservations?tab=Checked-in", Store.Reservations.Count(r => r.status == "Checked-in")),
-        new TabItem("Checked-out", "Checked-out", "/frontdesk/reservations?tab=Checked-out", Store.Reservations.Count(r => r.status == "Checked-out")),
-        new TabItem("Cancelled", "Cancelled", "/frontdesk/reservations?tab=Cancelled", Store.Reservations.Count(r => r.status == "Cancelled"))
-    };
+        DateOnly? fromDate = DateOnly.TryParse(From, out var f) ? f : null;
+        DateOnly? toDate = DateOnly.TryParse(To, out var t) ? t : null;
 
-    private IReadOnlyList<ReservationRow> FilteredReservations
-    {
-        get
+        string? effectiveStatus = !string.IsNullOrWhiteSpace(Status)
+            ? Status
+            : (ActiveTab == "All" ? null : ActiveTab);
+
+        var searchTask = StaySvc.SearchAsync(new ReservationQuery(
+            Status: effectiveStatus,
+            From: fromDate,
+            To: toDate,
+            Search: Query,
+            Page: Math.Max(1, Page ?? 1),
+            PageSize: PageSize));
+        var countsTask = StaySvc.GetStatusCountsAsync();
+
+        await Task.WhenAll(searchTask, countsTask);
+
+        if (!searchTask.Result.Success)
         {
-            IEnumerable<ReservationRow> query = Store.Reservations;
-
-            if (!string.Equals(ActiveTab, "All", StringComparison.OrdinalIgnoreCase))
-            {
-                query = query.Where(r => string.Equals(r.status, ActiveTab, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (!string.IsNullOrWhiteSpace(Status))
-            {
-                query = query.Where(r => string.Equals(r.status, Status, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (!string.IsNullOrWhiteSpace(Query))
-            {
-                var term = Query.Trim();
-                query = query.Where(r =>
-                    r.reservation_id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                    (Store.GetUser(r.user_id)?.full_name.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
-            }
-
-            if (DateOnly.TryParse(From, out var fromDate))
-            {
-                query = query.Where(r => r.check_in_date >= fromDate);
-            }
-
-            if (DateOnly.TryParse(To, out var toDate))
-            {
-                query = query.Where(r => r.check_in_date <= toDate);
-            }
-
-            return query.OrderByDescending(r => r.reservation_id).ToList();
+            _loadError = searchTask.Result.Error;
+            return;
         }
+
+        _paged = searchTask.Result.Value!;
+        if (countsTask.Result.Success && countsTask.Result.Value is not null)
+            _counts = countsTask.Result.Value;
     }
 
-    private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredReservations.Count / (double)PageSize));
-    private int CurrentPage => Math.Clamp(Page ?? 1, 1, TotalPages);
+    private int CountFor(string status) => _counts.TryGetValue(status, out var c) ? c : 0;
+    private int TotalAll => _counts.Values.Sum();
 
-    private IReadOnlyList<ReservationRow> PagedReservations => FilteredReservations
-        .Skip((CurrentPage - 1) * PageSize)
-        .Take(PageSize)
-        .ToList();
+    private IReadOnlyList<TabItem> StatusTabs => new[]
+    {
+        new TabItem("All", "All", "/frontdesk/reservations", TotalAll),
+        new TabItem(ReservationStatuses.Pending, "Pending", $"/frontdesk/reservations?tab={ReservationStatuses.Pending}", CountFor(ReservationStatuses.Pending)),
+        new TabItem(ReservationStatuses.Confirmed, "Confirmed", $"/frontdesk/reservations?tab={ReservationStatuses.Confirmed}", CountFor(ReservationStatuses.Confirmed)),
+        new TabItem(ReservationStatuses.CheckedIn, "Checked in", $"/frontdesk/reservations?tab={ReservationStatuses.CheckedIn}", CountFor(ReservationStatuses.CheckedIn)),
+        new TabItem(ReservationStatuses.CheckedOut, "Checked out", $"/frontdesk/reservations?tab={ReservationStatuses.CheckedOut}", CountFor(ReservationStatuses.CheckedOut)),
+        new TabItem(ReservationStatuses.Cancelled, "Cancelled", $"/frontdesk/reservations?tab={ReservationStatuses.Cancelled}", CountFor(ReservationStatuses.Cancelled))
+    };
 
     private string BuildPageUrl(int page)
         => $"/frontdesk/reservations?tab={Uri.EscapeDataString(ActiveTab)}&q={Uri.EscapeDataString(Query ?? "")}&status={Uri.EscapeDataString(Status ?? "")}&from={Uri.EscapeDataString(From ?? "")}&to={Uri.EscapeDataString(To ?? "")}&page={page}";

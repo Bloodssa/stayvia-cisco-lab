@@ -1,5 +1,8 @@
 @page "/frontdesk/payments"
-@inject MockStore Store
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Services.Interfaces
+@inject IPaymentService PaymentSvc
 
 <PageTitle>Payments · Stayvia</PageTitle>
 
@@ -21,15 +24,19 @@
         <label for="pay-method">Method</label>
         <select id="pay-method" name="method" class="input">
             <option value="">All methods</option>
-            @foreach (var m in Methods)
+            @foreach (var opt in PaymentMethods.Options)
             {
-                <option value="@m" selected="@(string.Equals(Method, m, StringComparison.OrdinalIgnoreCase))">@m</option>
+                <option value="@opt.Value" selected="@(string.Equals(Method, opt.Value, StringComparison.OrdinalIgnoreCase))">@StatusLabels.PaymentMethod(opt.Value)</option>
             }
         </select>
     </div>
 </FilterBar>
 
-@if (FilteredPayments.Count == 0)
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert" role="alert">@_loadError</div>
+}
+else if (_items.Count == 0)
 {
     <EmptyState IconName="card" Title="No payments found" Text="Try clearing your filters or record a new payment." />
 }
@@ -49,19 +56,17 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var p in FilteredPayments)
+                @foreach (var p in _items)
                 {
-                    var res = Store.GetReservation(p.reservation_id);
-                    var guest = res is null ? null : Store.GetUser(res.user_id);
                     <tr>
-                        <td>@Format.Date(p.payment_date)</td>
-                        <td><strong>#@p.reservation_id</strong></td>
-                        <td>@(guest?.full_name ?? "Guest")</td>
-                        <td>@p.payment_name</td>
-                        <td>@p.payment_method</td>
-                        <td class="num"><strong>@Format.Money(p.amount_paid)</strong></td>
+                        <td>@Format.Date(p.PaymentDate)</td>
+                        <td><strong>#@p.ReservationId</strong></td>
+                        <td>@p.GuestName</td>
+                        <td>@p.PaymentName</td>
+                        <td>@StatusLabels.PaymentMethod(p.PaymentMethod)</td>
+                        <td class="num" style="font-variant-numeric: tabular-nums;"><strong>@Format.Money(p.AmountPaid)</strong></td>
                         <td class="actions-col">
-                            <a class="btn-outline btn-sm" href="/frontdesk/reservations/@p.reservation_id">Statement</a>
+                            <a class="btn-outline btn-sm" href="/frontdesk/reservations/@p.ReservationId">Statement</a>
                         </td>
                     </tr>
                 }
@@ -74,32 +79,17 @@ else
     [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
     [SupplyParameterFromQuery(Name = "method")] public string? Method { get; set; }
 
-    private static readonly string[] Methods = ["Cash", "Card", "GCash", "Bank transfer"];
+    private IReadOnlyList<PaymentAdminListItem> _items = [];
+    private string? _loadError;
 
-    private IReadOnlyList<PaymentRow> FilteredPayments
+    protected override async Task OnInitializedAsync()
     {
-        get
+        var result = await PaymentSvc.ListAsync(Query, Method, null, null);
+        if (!result.Success)
         {
-            IEnumerable<PaymentRow> query = Store.Payments;
-
-            if (!string.IsNullOrWhiteSpace(Method))
-            {
-                query = query.Where(p => string.Equals(p.payment_method, Method, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (!string.IsNullOrWhiteSpace(Query))
-            {
-                var term = Query.Trim();
-                query = query.Where(p =>
-                {
-                    var res = Store.GetReservation(p.reservation_id);
-                    var guest = res is null ? null : Store.GetUser(res.user_id);
-                    return p.reservation_id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase)
-                        || (guest?.full_name.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false);
-                });
-            }
-
-            return query.OrderByDescending(p => p.payment_date).ThenByDescending(p => p.payment_id).ToList();
+            _loadError = result.Error;
+            return;
         }
+        _items = result.Value.Items;
     }
 }

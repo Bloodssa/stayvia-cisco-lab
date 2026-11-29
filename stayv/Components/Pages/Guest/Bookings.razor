@@ -1,0 +1,108 @@
+@page "/bookings"
+@layout PublicLayout
+@attribute [Authorize(Roles = UserRoles.Guest)]
+@using Microsoft.AspNetCore.Authorization
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Services.Interfaces
+@inject IStayService StaySvc
+
+<PageTitle>My bookings · @HotelInfo.Name</PageTitle>
+
+<PageHeader Title="My bookings" Subtitle="Track your reservation requests, stays, and balances.">
+    <Actions>
+        <a class="btn-lime" href="/rooms">Browse rooms</a>
+    </Actions>
+</PageHeader>
+
+<Tabs Items="@StatusTabs" ActiveKey="@ActiveTab" AriaLabel="Booking status" />
+
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert" role="alert">@_loadError</div>
+}
+else if (FilteredBookings.Count == 0)
+{
+    <EmptyState IconName="calendar" Title="No bookings found" Text="You don't have any reservations in this status yet.">
+        <Action>
+            <a class="btn-lime" href="/rooms">Find a room</a>
+        </Action>
+    </EmptyState>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Booking #</th>
+                    <th scope="col">Room</th>
+                    <th scope="col">Check-in</th>
+                    <th scope="col">Check-out</th>
+                    <th scope="col" class="num">Nights</th>
+                    <th scope="col" class="num">Total</th>
+                    <th scope="col" class="num">Balance</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="actions-col">View</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var b in FilteredBookings)
+                {
+                    <tr>
+                        <td><strong>#@b.ReservationId</strong></td>
+                        <td>
+                            <strong>Room @b.RoomNumber</strong>
+                            <span class="table-sub">@b.RoomTypeName</span>
+                        </td>
+                        <td>@Format.Date(b.CheckInDate)</td>
+                        <td>@Format.Date(b.CheckOutDate)</td>
+                        <td class="num">@b.Nights</td>
+                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(b.GrandTotal)</td>
+                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Max(0m, b.Balance))</td>
+                        <td><StatusBadge Status="@b.Status" /></td>
+                        <td class="actions-col">
+                            <a class="btn-outline btn-sm" href="/bookings/@b.ReservationId">View</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+
+    private IReadOnlyList<ReservationRowDto> _all = [];
+    private string? _loadError;
+
+    private string ActiveTab => string.IsNullOrWhiteSpace(Tab) ? "All" : Tab!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await StaySvc.GetMyBookingsAsync();
+        if (!result.Success)
+        {
+            _loadError = result.Error;
+            return;
+        }
+        _all = result.Value!;
+    }
+
+    private IReadOnlyList<TabItem> StatusTabs => new[]
+    {
+        new TabItem("All", "All", "/bookings", _all.Count),
+        new TabItem(ReservationStatuses.Pending, "Pending", $"/bookings?tab={ReservationStatuses.Pending}", _all.Count(x => x.Status == ReservationStatuses.Pending)),
+        new TabItem(ReservationStatuses.Confirmed, "Confirmed", $"/bookings?tab={ReservationStatuses.Confirmed}", _all.Count(x => x.Status == ReservationStatuses.Confirmed)),
+        new TabItem(ReservationStatuses.CheckedIn, "Checked in", $"/bookings?tab={ReservationStatuses.CheckedIn}", _all.Count(x => x.Status == ReservationStatuses.CheckedIn)),
+        new TabItem(ReservationStatuses.CheckedOut, "Checked out", $"/bookings?tab={ReservationStatuses.CheckedOut}", _all.Count(x => x.Status == ReservationStatuses.CheckedOut)),
+        new TabItem(ReservationStatuses.Cancelled, "Cancelled", $"/bookings?tab={ReservationStatuses.Cancelled}", _all.Count(x => x.Status == ReservationStatuses.Cancelled))
+    };
+
+    private IReadOnlyList<ReservationRowDto> FilteredBookings =>
+        ActiveTab == "All"
+            ? _all
+            : _all.Where(x => string.Equals(x.Status, ActiveTab, StringComparison.OrdinalIgnoreCase)).ToList();
+}
+

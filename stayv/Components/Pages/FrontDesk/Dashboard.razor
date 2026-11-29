@@ -1,10 +1,9 @@
 ﻿@page "/frontdesk"
-@using db1.Entities
 @using db1.Entities.Dto
+@using db1.Helpers
 @using db1.Services.Interfaces
-@inject MockStore Store
-@inject IRoomTypeService RoomTypeSvc
-@inject IRoomService RoomSvc
+@inject IStayService StaySvc
+@inject TimeProvider Clock
 
 <PageTitle>Front desk · Stayvia</PageTitle>
 
@@ -18,10 +17,10 @@
 </PageHeader>
 
 <div class="stat-grid">
-    <StatCard Label="Arrivals today" Value="@ArrivalsToday.Count.ToString()" Hint="@Format.Date(Store.Today)" />
-    <StatCard Label="Departures today" Value="@DeparturesToday.Count.ToString()" Hint="@Format.Date(Store.Today)" />
-    <StatCard Label="In-house guests" Value="@InHouseCount.ToString()" Hint="Currently checked-in" />
-    <StatCard Label="Pending service requests" Value="@PendingRequestsCount.ToString()" Hint="Awaiting action" />
+    <StatCard Label="Arrivals today" Value="@(_stats?.ArrivalsToday.ToString() ?? "0")" Hint="@Format.Date(Today)" />
+    <StatCard Label="Departures today" Value="@(_stats?.DeparturesToday.ToString() ?? "0")" Hint="@Format.Date(Today)" />
+    <StatCard Label="In-house guests" Value="@(_stats?.InHouseCount.ToString() ?? "0")" Hint="Currently checked-in" />
+    <StatCard Label="Pending service requests" Value="@(_stats?.PendingRequestsCount.ToString() ?? "0")" Hint="Awaiting action" />
 </div>
 
 <div class="stack-lg">
@@ -31,7 +30,7 @@
             <a class="btn-outline btn-sm" href="/frontdesk/arrivals?tab=arrivals">View all</a>
         </div>
 
-        @if (ArrivalsToday.Count == 0)
+        @if (_arrivals.Count == 0)
         {
             <EmptyState IconName="arrivals" Title="No arrivals today" Text="There are no scheduled check-ins for today." />
         }
@@ -50,26 +49,22 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var r in ArrivalsToday)
+                        @foreach (var r in _arrivals)
                         {
-                            var guest = Store.GetUser(r.user_id);
-                            var room = _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id);
-                            var roomType = room is null ? null : _roomTypes.FirstOrDefault(rt => rt.RoomTypeId == room.RoomTypeId);
-                            var balance = Store.GetBalance(r);
                             <tr>
                                 <td>
-                                    <strong>@(guest?.full_name ?? "Guest")</strong>
-                                    <span class="table-sub">#@r.reservation_id</span>
+                                    <strong>@r.GuestName</strong>
+                                    <span class="table-sub">#@r.ReservationId</span>
                                 </td>
                                 <td>
-                                    <strong>Room @(room?.RoomNumber ?? "—")</strong>
-                                    <span class="table-sub">@(roomType?.Name ?? "")</span>
+                                    <strong>Room @r.RoomNumber</strong>
+                                    <span class="table-sub">@r.RoomTypeName</span>
                                 </td>
-                                <td class="num">@Store.GetNights(r)</td>
-                                <td><StatusBadge Status="@r.status" /></td>
-                                <td class="num">@Format.Money(balance)</td>
+                                <td class="num">@r.Nights</td>
+                                <td><StatusBadge Status="@r.Status" /></td>
+                                <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Max(0m, r.Balance))</td>
                                 <td class="actions-col">
-                                    <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.reservation_id">View</a>
+                                    <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.ReservationId">View</a>
                                 </td>
                             </tr>
                         }
@@ -85,7 +80,7 @@
             <a class="btn-outline btn-sm" href="/frontdesk/arrivals?tab=departures">View all</a>
         </div>
 
-        @if (DeparturesToday.Count == 0)
+        @if (_departures.Count == 0)
         {
             <EmptyState IconName="calendar" Title="No departures today" Text="There are no scheduled check-outs for today." />
         }
@@ -104,26 +99,22 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var r in DeparturesToday)
+                        @foreach (var r in _departures)
                         {
-                            var guest = Store.GetUser(r.user_id);
-                            var room = _rooms.FirstOrDefault(rm => rm.RoomId == r.room_id);
-                            var roomType = room is null ? null : _roomTypes.FirstOrDefault(rt => rt.RoomTypeId == room.RoomTypeId);
-                            var balance = Store.GetBalance(r);
                             <tr>
                                 <td>
-                                    <strong>@(guest?.full_name ?? "Guest")</strong>
-                                    <span class="table-sub">#@r.reservation_id</span>
+                                    <strong>@r.GuestName</strong>
+                                    <span class="table-sub">#@r.ReservationId</span>
                                 </td>
                                 <td>
-                                    <strong>Room @(room?.RoomNumber ?? "—")</strong>
-                                    <span class="table-sub">@(roomType?.Name ?? "")</span>
+                                    <strong>Room @r.RoomNumber</strong>
+                                    <span class="table-sub">@r.RoomTypeName</span>
                                 </td>
-                                <td class="num">@Store.GetNights(r)</td>
-                                <td><StatusBadge Status="@r.status" /></td>
-                                <td class="num">@Format.Money(balance)</td>
+                                <td class="num">@r.Nights</td>
+                                <td><StatusBadge Status="@r.Status" /></td>
+                                <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(Math.Max(0m, r.Balance))</td>
                                 <td class="actions-col">
-                                    <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.reservation_id">View</a>
+                                    <a class="btn-outline btn-sm" href="/frontdesk/reservations/@r.ReservationId">View</a>
                                 </td>
                             </tr>
                         }
@@ -135,36 +126,22 @@
 </div>
 
 @code {
-    private IReadOnlyList<RoomType> _roomTypes = [];
-    private IReadOnlyList<RoomListItem> _rooms = [];
+    private DashboardStatsDto? _stats;
+    private IReadOnlyList<ReservationRowDto> _arrivals = [];
+    private IReadOnlyList<ReservationRowDto> _departures = [];
+
+    private DateOnly Today => HotelTime.Today(Clock);
 
     protected override async Task OnInitializedAsync()
     {
-        var typesTask = RoomTypeSvc.GetAllAsync();
-        var roomsTask = RoomSvc.GetAllAsync();
-        await Task.WhenAll(typesTask, roomsTask);
+        var statsTask = StaySvc.GetDashboardStatsAsync();
+        var arrivalsTask = StaySvc.GetArrivalsAsync(Today, Today);
+        var departuresTask = StaySvc.GetDeparturesAsync(Today, Today);
 
-        if (typesTask.Result.Success && typesTask.Result.Value is not null)
-        {
-            _roomTypes = typesTask.Result.Value;
-        }
-        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
-        {
-            _rooms = roomsTask.Result.Value;
-        }
+        await Task.WhenAll(statsTask, arrivalsTask, departuresTask);
+
+        if (statsTask.Result.Success) _stats = statsTask.Result.Value;
+        if (arrivalsTask.Result.Success && arrivalsTask.Result.Value is not null) _arrivals = arrivalsTask.Result.Value;
+        if (departuresTask.Result.Success && departuresTask.Result.Value is not null) _departures = departuresTask.Result.Value;
     }
-
-    private IReadOnlyList<ReservationRow> ArrivalsToday => Store.Reservations
-        .Where(r => r.check_in_date == Store.Today && r.status != "Cancelled")
-        .ToList();
-
-    private IReadOnlyList<ReservationRow> DeparturesToday => Store.Reservations
-        .Where(r => r.check_out_date == Store.Today && r.status != "Cancelled")
-        .ToList();
-
-    private int InHouseCount => Store.Reservations
-        .Count(r => r.status == "Checked-in");
-
-    private int PendingRequestsCount => Store.ReservationServices
-        .Count(s => s.status == "Pending");
 }

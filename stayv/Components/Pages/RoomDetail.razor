@@ -70,8 +70,10 @@ else
         }
     }
 
-    @* TODO: booking button once the guest reservation flow is wired *@
-    <a class="btn-outline" href="/rooms">Back to rooms</a>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px;">
+        <a class="btn-lime" href="@BookUrl">Request reservation</a>
+        <a class="btn-outline" href="/rooms">Back to rooms</a>
+    </div>
 }
 
 @code {
@@ -136,6 +138,21 @@ else
                 nights = p.Nights.Count;
                 quoteNights = p.Nights;
             }
+        }
+    }
+
+    private string BookUrl
+    {
+        get
+        {
+            var qs = new List<string> { $"roomId={RoomId}" };
+            if (HasValidDates)
+            {
+                qs.Add($"checkIn={Format.DateIso(ParsedCheckIn!.Value)}");
+                qs.Add($"checkOut={Format.DateIso(ParsedCheckOut!.Value)}");
+            }
+            if (Guests.HasValue) qs.Add($"guests={Guests.Value}");
+            return $"/book?{string.Join("&", qs)}";
         }
     }
 

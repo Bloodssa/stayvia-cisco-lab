@@ -1,9 +1,9 @@
 @page "/frontdesk/service-requests"
 @using db1.Entities.Dto
+@using db1.Entities.Enums
 @using db1.Services.Interfaces
-@inject MockStore Store
-@inject IRoomService RoomSvc
-@inject IHotelServiceService ServiceSvc
+@using stayv.Security
+@inject IServiceRequestService ServiceRequestSvc
 @inject NavigationManager Nav
 
 <PageTitle>Service requests · Stayvia</PageTitle>
@@ -12,14 +12,11 @@
 
 <Tabs Items="@StatusTabs" ActiveKey="@ActiveTab" AriaLabel="Service request status" />
 
-@if (!string.IsNullOrWhiteSpace(Notice))
+@if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert alert-success" role="status">
-        @Notice
-    </div>
+    <div class="alert" role="alert">@_loadError</div>
 }
-
-@if (FilteredRequests.Count == 0)
+else if (_items.Count == 0)
 {
     <EmptyState IconName="bell" Title="@($"No {ActiveTab.ToLowerInvariant()} requests")" Text="Requests matching this status will appear here." />
 }
@@ -40,38 +37,39 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var item in FilteredRequests)
+                @foreach (var item in _items)
                 {
-                    var res = Store.GetReservation(item.reservation_id);
-                    var guest = res is null ? null : Store.GetUser(res.user_id);
-                    var room = res is null ? null : _rooms.FirstOrDefault(rm => rm.RoomId == res.room_id);
-                    var svc = _services.FirstOrDefault(s => s.ServiceId == item.service_id);
                     <tr>
                         <td>
-                            <a href="/frontdesk/reservations/@item.reservation_id"><strong>#@item.reservation_id</strong></a>
+                            <a href="/frontdesk/reservations/@item.ReservationId"><strong>#@item.ReservationId</strong></a>
                         </td>
-                        <td>@(guest?.full_name ?? "Guest")</td>
-                        <td>Room @(room?.RoomNumber ?? "—")</td>
+                        <td>@(item.GuestName ?? "Guest")</td>
+                        <td>Room @(item.RoomNumber ?? "—")</td>
                         <td>
-                            <strong>@(svc?.Name ?? "Service")</strong>
-                            @if (!string.IsNullOrWhiteSpace(item.notes))
+                            <strong>@item.ServiceName</strong>
+                            @if (!string.IsNullOrWhiteSpace(item.Notes))
                             {
-                                <span class="table-sub">@item.notes</span>
+                                <span class="table-sub">@item.Notes</span>
                             }
                         </td>
-                        <td class="num">@item.quantity</td>
-                        <td class="num"><strong>@Format.Money(item.subtotal)</strong></td>
-                        <td>@Format.Date(item.requested_date)</td>
+                        <td class="num">@item.Quantity</td>
+                        <td class="num" style="font-variant-numeric: tabular-nums;"><strong>@Format.Money(item.Subtotal)</strong></td>
+                        <td>@Format.Date(item.RequestedAt)</td>
                         <td class="actions-col">
                             <div class="table-actions">
-                                @if (item.status == "Pending")
+                                @if (item.Status == ServiceRequestStatuses.Pending)
                                 {
-                                    <a class="btn-lime btn-sm" href="/frontdesk/service-requests?tab=Pending&approve=@item.reservation_service_id">Approve</a>
-                                    <a class="btn-outline btn-sm btn-danger-outline" href="/frontdesk/service-requests?tab=Pending&decline=@item.reservation_service_id">Decline</a>
+                                    <form method="post"
+                                          @formname="@($"approve-req-{item.ReservationServiceId}")"
+                                          @onsubmit="() => HandleApprove(item.ReservationServiceId, item.ServiceName, item.Quantity)">
+                                        <AntiforgeryToken />
+                                        <button type="submit" class="btn-lime btn-sm">Approve</button>
+                                    </form>
+                                    <a class="btn-ghost-danger btn-sm" href="/frontdesk/service-requests?tab=@ActiveTab&modal=decline&id=@item.ReservationServiceId">Decline</a>
                                 }
                                 else
                                 {
-                                    <StatusBadge Status="@item.status" />
+                                    <StatusBadge Status="@item.Status" />
                                 }
                             </div>
                         </td>
@@ -82,51 +80,99 @@ else
     </div>
 }
 
-@code {
-    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
-    [SupplyParameterFromQuery(Name = "approve")] public long? ApproveId { get; set; }
-    [SupplyParameterFromQuery(Name = "decline")] public long? DeclineId { get; set; }
-    [SupplyParameterFromQuery(Name = "notice")] public string? Notice { get; set; }
+@if (Modal == "decline" && Id.HasValue)
+{
+    var target = _items.FirstOrDefault(x => x.ReservationServiceId == Id.Value);
+    <Modal Title="Decline service request" CloseHref="@($"/frontdesk/service-requests?tab={ActiveTab}")" Size="sm">
+        <ChildContent>
+            @if (target is null)
+            {
+                <div class="alert" role="alert">Service request not found.</div>
+            }
+            else
+            {
+                <p>Decline <strong>@target.ServiceName ×@target.Quantity</strong> for Reservation <strong>#@target.ReservationId</strong>?</p>
+                <form id="decline-req-form" method="post" @formname="decline-req-form" @onsubmit="() => HandleDecline(target.ReservationServiceId, target.ServiceName)" style="margin-top: 12px;">
+                    <AntiforgeryToken />
+                    <div class="field">
+                        <label for="decline-reason">Reason (optional)</label>
+                        <input id="decline-reason" name="DeclineReason" type="text" maxlength="255" class="input" placeholder="Unavailable at requested time" />
+                    </div>
+                </form>
+            }
+        </ChildContent>
+        <Footer>
+            <a class="btn-outline" href="/frontdesk/service-requests?tab=@ActiveTab">Cancel</a>
+            @if (target is not null)
+            {
+                <button type="submit" form="decline-req-form" class="btn-danger">Decline</button>
+            }
+        </Footer>
+    </Modal>
+}
 
-    private IReadOnlyList<RoomListItem> _rooms = [];
-    private IReadOnlyList<ServiceListItem> _services = [];
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    [SupplyParameterFromQuery(Name = "modal")] public string? Modal { get; set; }
+    [SupplyParameterFromQuery(Name = "id")] public long? Id { get; set; }
+    [SupplyParameterFromForm(FormName = "decline-req-form")] public string? DeclineReason { get; set; }
+
+    private IReadOnlyList<ReservationServiceLineDto> _items = [];
+    private IReadOnlyDictionary<string, int> _counts = new Dictionary<string, int>();
+    private string? _loadError;
+
+    private string ActiveTab => string.IsNullOrWhiteSpace(Tab) ? ServiceRequestStatuses.Pending : Tab!;
 
     protected override async Task OnInitializedAsync()
     {
-        var roomsTask = RoomSvc.GetAllAsync();
-        var servicesTask = ServiceSvc.GetAllAsync();
-        await Task.WhenAll(roomsTask, servicesTask);
+        var listTask = ServiceRequestSvc.GetByStatusAsync(ActiveTab);
+        var countsTask = ServiceRequestSvc.GetStatusCountsAsync();
+        await Task.WhenAll(listTask, countsTask);
 
-        if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
+        if (!listTask.Result.Success)
         {
-            _rooms = roomsTask.Result.Value;
+            _loadError = listTask.Result.Error;
+            return;
         }
-        if (servicesTask.Result.Success && servicesTask.Result.Value is not null)
-        {
-            _services = servicesTask.Result.Value;
-        }
-
-        if (ApproveId.HasValue && Store.UpdateServiceRequestStatus(ApproveId.Value, "Approved"))
-        {
-            Nav.NavigateTo($"/frontdesk/service-requests?tab=Pending&notice={Uri.EscapeDataString($"Approved request #{ApproveId.Value}")}");
-        }
-        else if (DeclineId.HasValue && Store.UpdateServiceRequestStatus(DeclineId.Value, "Declined"))
-        {
-            Nav.NavigateTo($"/frontdesk/service-requests?tab=Pending&notice={Uri.EscapeDataString($"Declined request #{DeclineId.Value}")}");
-        }
+        _items = listTask.Result.Value!;
+        if (countsTask.Result.Success && countsTask.Result.Value is not null)
+            _counts = countsTask.Result.Value;
     }
 
-    private string ActiveTab => string.IsNullOrWhiteSpace(Tab) ? "Pending" : Tab!;
+    private int CountFor(string status) => _counts.TryGetValue(status, out var c) ? c : 0;
 
     private IReadOnlyList<TabItem> StatusTabs => new[]
     {
-        new TabItem("Pending", "Pending", "/frontdesk/service-requests?tab=Pending", Store.ReservationServices.Count(s => s.status == "Pending")),
-        new TabItem("Approved", "Approved", "/frontdesk/service-requests?tab=Approved", Store.ReservationServices.Count(s => s.status == "Approved")),
-        new TabItem("Declined", "Declined", "/frontdesk/service-requests?tab=Declined", Store.ReservationServices.Count(s => s.status == "Declined"))
+        new TabItem(ServiceRequestStatuses.Pending, "Pending", $"/frontdesk/service-requests?tab={ServiceRequestStatuses.Pending}", CountFor(ServiceRequestStatuses.Pending)),
+        new TabItem(ServiceRequestStatuses.Approved, "Approved", $"/frontdesk/service-requests?tab={ServiceRequestStatuses.Approved}", CountFor(ServiceRequestStatuses.Approved)),
+        new TabItem(ServiceRequestStatuses.Declined, "Declined", $"/frontdesk/service-requests?tab={ServiceRequestStatuses.Declined}", CountFor(ServiceRequestStatuses.Declined))
     };
 
-    private IReadOnlyList<ReservationServiceRow> FilteredRequests => Store.ReservationServices
-        .Where(s => string.Equals(s.status, ActiveTab, StringComparison.OrdinalIgnoreCase))
-        .OrderByDescending(s => s.requested_date)
-        .ToList();
+    private async Task HandleApprove(long reservationServiceId, string serviceName, int qty)
+    {
+        var result = await ServiceRequestSvc.ApproveAsync(reservationServiceId);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", $"{serviceName} ×{qty} approved.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not approve request.");
+        }
+        Nav.NavigateTo($"/frontdesk/service-requests?tab={ActiveTab}");
+    }
+
+    private async Task HandleDecline(long reservationServiceId, string serviceName)
+    {
+        var result = await ServiceRequestSvc.DeclineAsync(reservationServiceId, DeclineReason);
+        if (HttpContext is not null)
+        {
+            if (result.Success)
+                FlashMessages.Set(HttpContext, "success", $"{serviceName} request declined.");
+            else
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Could not decline request.");
+        }
+        Nav.NavigateTo($"/frontdesk/service-requests?tab={ActiveTab}");
+    }
 }
