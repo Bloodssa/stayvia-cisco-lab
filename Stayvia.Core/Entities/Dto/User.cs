@@ -2,21 +2,24 @@ namespace db1.Entities.Dto
 {
     public record UserListItem(
         long UserId,
+        string FirstName,
+        string LastName,
         string FullName,
         string Username,
         string Email,
         string Role,
         string ContactNumber,
-        string Address,
+        Address? Address,
         bool HasPassword = true,
         bool IsGoogleLinked = false);
 
     public record SaveUserRequest(
-        string FullName,
+        string FirstName,
+        string LastName,
         string Username,
         string Email,
         string Role,
         string ContactNumber,
-        string Address,
+        AddressInput? Address,
         string? Password = null);
 }

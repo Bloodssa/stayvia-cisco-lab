@@ -89,13 +89,13 @@ else
 
                     <tr style="@(isMuted ? "opacity: 0.65;" : "")">
                         <td>
-                            <strong>@sr.Name</strong>
+                            <strong class="table-truncate" title="@sr.Name">@sr.Name</strong>
                             @if (!string.IsNullOrWhiteSpace(sr.StatusReason))
                             {
-                                <span class="table-sub">@sr.StatusReason</span>
+                                <span class="table-sub table-truncate" title="@sr.StatusReason">@sr.StatusReason</span>
                             }
                         </td>
-                        <td>@sr.RoomTypeName</td>
+                        <td><span class="table-truncate" title="@sr.RoomTypeName">@sr.RoomTypeName</span></td>
                         <td>
                             <span>@Format.Date(sr.StartDate) – @Format.Date(sr.EndDate)</span>
                             <span class="table-sub">@sr.Nights night(s)</span>
@@ -104,7 +104,7 @@ else
                         <td style="font-variant-numeric: tabular-nums;">@Format.Money(sr.BaseWeekDayRate) → <strong>@Format.Money(adjustedWeekday)</strong></td>
                         <td><StatusBadge Status="@sr.Status" /></td>
                         <td class="actions-col">
-                            <div style="display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                            <div class="table-actions">
                                 @if (sr.Status is SeasonStatus.Active or SeasonStatus.Upcoming)
                                 {
                                     <a class="btn-outline btn-sm" href="@ModalUrl("edit", sr.SeasonalRateId)">Edit</a>

@@ -81,10 +81,11 @@ namespace db1.Entities.Dto
         decimal Price);
 
     public record CreateWalkInGuestRequest(
-        string FullName,
+        string FirstName,
+        string LastName,
         string Email,
         string ContactNumber,
-        string Address);
+        AddressInput? Address);
 
     public record ReservationServiceDetailItem(
         long ReservationServiceId,

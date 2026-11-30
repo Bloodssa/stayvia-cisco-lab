@@ -68,6 +68,10 @@ body:has(.modal) {
     gap: 16px;
 }
 
+.modal-body p {
+    overflow-wrap: anywhere;
+}
+
 .modal-footer {
     display: flex;
     align-items: center;

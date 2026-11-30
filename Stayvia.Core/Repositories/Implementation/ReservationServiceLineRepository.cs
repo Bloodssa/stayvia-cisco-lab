@@ -24,7 +24,7 @@ namespace db1.Repositories.Implementation
             rs.[status],
             rs.requested_at,
             rs.notes,
-            u.full_name AS guest_name,
+            LTRIM(RTRIM(CONCAT(u.first_name, ' ', u.last_name))) AS guest_name,
             rm.room_number";
 
         private const string FromJoin = @"

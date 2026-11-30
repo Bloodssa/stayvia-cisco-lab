@@ -21,6 +21,10 @@
 {
     <Toast Type="error" Title="Couldn't load rooms" Message="@loadError" />
 }
+@if (!string.IsNullOrEmpty(_dateError))
+{
+    <Toast Type="error" Title="Invalid dates" Message="@_dateError" />
+}
 
 <RoomSearchBar Action="/rooms"
                CheckIn="@CheckInParam"
@@ -141,6 +145,7 @@ else
     private IReadOnlyList<RoomType> RoomTypes = [];
     private IReadOnlyList<RoomCardVm> Results = [];
     private string? loadError;
+    private string? _dateError;
 
     private int GuestCount => Math.Clamp(Guests ?? 2, 1, 6);
     private string SortValue => string.IsNullOrWhiteSpace(Sort) ? "recommended" : Sort!;
@@ -180,6 +185,11 @@ else
 
         if (Guests.HasValue)
             rooms = rooms.Where(r => r.MaxOccupancy >= Guests.Value);
+
+        if (ParsedCheckIn.HasValue && ParsedCheckIn.Value < Today)
+            _dateError = "Check-in date cannot be in the past.";
+        else if (ParsedCheckIn.HasValue && ParsedCheckOut.HasValue && ParsedCheckOut.Value <= ParsedCheckIn.Value)
+            _dateError = "Check-out date must be after check-in date.";
 
         var quotes = new Dictionary<long, RoomQuote?>();
 

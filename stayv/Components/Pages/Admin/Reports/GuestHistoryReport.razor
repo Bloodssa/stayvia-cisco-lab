@@ -1,27 +1,26 @@
 @page "/admin/reports/guest-history"
 @using db1.Entities.Dto
 @using db1.Entities.Enums
+@using db1.Helpers
 @using db1.Services.Interfaces
 @inject IStayService StaySvc
 @inject IUserService UserSvc
+@inject TimeProvider Clock
 
 <PageTitle>Guest transaction history · Stayvia</PageTitle>
 
 <PageHeader Title="Guest transaction history"
-            Subtitle="@(SelectedGuest is null ? "All guests" : $"Ledger for {SelectedGuest.FullName}")">
+            Subtitle="@($"{(SelectedGuest is null ? "All guests" : $"Ledger for {SelectedGuest.FullName}")} · {PeriodLabel}")">
     <Actions>
         <a class="btn-outline" href="/admin/reports">All reports</a>
-        @if (SelectedGuestId > 0)
-        {
-            <a class="btn-outline" href="/admin/reports/guest-history/download?format=pdf&guestId=@SelectedGuestId">
-                <Icon Name="download" Size="16" />
-                <span>PDF</span>
-            </a>
-            <a class="btn-outline" href="/admin/reports/guest-history/download?format=csv&guestId=@SelectedGuestId">
-                <Icon Name="download" Size="16" />
-                <span>CSV</span>
-            </a>
-        }
+        <a class="btn-outline" href="/admin/reports/guest-history/download?format=pdf&guestId=@SelectedGuestId&period=@PeriodValue">
+            <Icon Name="download" Size="16" />
+            <span>PDF</span>
+        </a>
+        <a class="btn-outline" href="/admin/reports/guest-history/download?format=csv&guestId=@SelectedGuestId&period=@PeriodValue">
+            <Icon Name="download" Size="16" />
+            <span>CSV</span>
+        </a>
         <button type="button" class="btn-lime" onclick="window.print()">
             <Icon Name="printer" Size="16" />
             <span>Print</span>
@@ -33,16 +32,26 @@
     <div class="field">
         <label for="gh-guest">Guest</label>
         <select id="gh-guest" name="guestId" class="input">
+            <option value="0" selected="@(SelectedGuestId == 0)">All guests</option>
             @foreach (var g in Guests)
             {
                 <option value="@g.UserId" selected="@(SelectedGuestId == g.UserId)">@g.FullName (@g.Email)</option>
             }
         </select>
     </div>
+    <div class="field">
+        <label for="gh-period">Period</label>
+        <select id="gh-period" name="period" class="input">
+            <option value="1w" selected="@(PeriodValue == "1w")">Last 1 week</option>
+            <option value="6m" selected="@(PeriodValue == "6m")">Last 6 months</option>
+            <option value="1y" selected="@(PeriodValue == "1y")">Last 1 year</option>
+            <option value="all" selected="@(PeriodValue == "all")">All time</option>
+        </select>
+    </div>
 </FilterBar>
 
 <div class="stat-grid">
-    <StatCard Label="Reservations" Value="@GuestReservations.Count.ToString()" />
+    <StatCard Label="Reservations" Value="@FilteredReservations.Count.ToString()" />
     <StatCard Label="Total billed"  Value="@Format.Money(TotalBilled)" />
     <StatCard Label="Total paid"    Value="@Format.Money(TotalPaid)" />
     <StatCard Label="Outstanding"   Value="@Format.Money(Math.Max(0m, TotalBilled - TotalPaid))" />
@@ -53,6 +62,10 @@
         <thead>
             <tr>
                 <th scope="col">Res #</th>
+                @if (SelectedGuestId == 0)
+                {
+                    <th scope="col">Guest</th>
+                }
                 <th scope="col">Room</th>
                 <th scope="col">Stay dates</th>
                 <th scope="col">Status</th>
@@ -61,16 +74,29 @@
             </tr>
         </thead>
         <tbody>
-            @foreach (var r in GuestReservations)
+            @if (FilteredReservations.Count == 0)
             {
                 <tr>
-                    <td><strong>#@r.ReservationId</strong></td>
-                    <td>Room @r.RoomNumber</td>
-                    <td>@Format.Date(r.CheckInDate) – @Format.Date(r.CheckOutDate)</td>
-                    <td><StatusBadge Status="@r.Status" /></td>
-                    <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(r.GrandTotal)</td>
-                    <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(r.AmountPaid)</td>
+                    <td colspan="@(SelectedGuestId == 0 ? 7 : 6)" class="empty-state">No transactions found for this filter.</td>
                 </tr>
+            }
+            else
+            {
+                @foreach (var r in FilteredReservations)
+                {
+                    <tr>
+                        <td><strong>#@r.ReservationId</strong></td>
+                        @if (SelectedGuestId == 0)
+                        {
+                            <td>@r.GuestName</td>
+                        }
+                        <td>Room @r.RoomNumber</td>
+                        <td>@Format.Date(r.CheckInDate) – @Format.Date(r.CheckOutDate)</td>
+                        <td><StatusBadge Status="@r.Status" /></td>
+                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(r.GrandTotal)</td>
+                        <td class="num" style="font-variant-numeric: tabular-nums;">@Format.Money(r.AmountPaid)</td>
+                    </tr>
+                }
             }
         </tbody>
     </table>
@@ -78,6 +104,7 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "guestId")] public long? GuestId { get; set; }
+    [SupplyParameterFromQuery(Name = "period")]  public string? Period { get; set; }
 
     private IReadOnlyList<UserListItem> _users = [];
     private IReadOnlyList<ReservationRowDto> _reservations = [];
@@ -85,7 +112,7 @@
     protected override async Task OnInitializedAsync()
     {
         var usersTask = UserSvc.GetAllAsync();
-        var resTask   = StaySvc.SearchAsync(new ReservationQuery(Page: 1, PageSize: 100));
+        var resTask   = StaySvc.SearchAsync(new ReservationQuery(Page: 1, PageSize: 500));
         await Task.WhenAll(usersTask, resTask);
 
         if (usersTask.Result.Success && usersTask.Result.Value is not null)
@@ -99,16 +126,46 @@
         .OrderBy(u => u.FullName)
         .ToList();
 
-    private long SelectedGuestId     => GuestId ?? (Guests.Count > 0 ? Guests[0].UserId : 0);
-    private UserListItem? SelectedGuest => _users.FirstOrDefault(u => u.UserId == SelectedGuestId);
+    private long SelectedGuestId => GuestId.HasValue && GuestId.Value > 0 ? GuestId.Value : 0;
+    private UserListItem? SelectedGuest => SelectedGuestId > 0 ? _users.FirstOrDefault(u => u.UserId == SelectedGuestId) : null;
 
-    private IReadOnlyList<ReservationRowDto> GuestReservations => _reservations
-        .Where(r => r.UserId == SelectedGuestId)
+    private string PeriodValue => Period?.ToLowerInvariant() switch
+    {
+        "1w" or "6m" or "1y" or "all" => Period.ToLowerInvariant(),
+        _ => "1y"
+    };
+
+    private string PeriodLabel => PeriodValue switch
+    {
+        "1w" => "Last 1 week",
+        "6m" => "Last 6 months",
+        "1y" => "Last 1 year",
+        _ => "All time"
+    };
+
+    private DateOnly? CutoffDate
+    {
+        get
+        {
+            var today = HotelTime.Today(Clock);
+            return PeriodValue switch
+            {
+                "1w" => today.AddDays(-7),
+                "6m" => today.AddMonths(-6),
+                "1y" => today.AddYears(-1),
+                _ => null
+            };
+        }
+    }
+
+    private IReadOnlyList<ReservationRowDto> FilteredReservations => _reservations
+        .Where(r => (SelectedGuestId == 0 || r.UserId == SelectedGuestId)
+                 && (!CutoffDate.HasValue || r.CheckInDate >= CutoffDate.Value))
         .OrderByDescending(r => r.CheckInDate)
         .ToList();
 
-    private decimal TotalBilled => GuestReservations
+    private decimal TotalBilled => FilteredReservations
         .Where(r => r.Status != ReservationStatuses.Cancelled)
         .Sum(r => r.GrandTotal);
-    private decimal TotalPaid => GuestReservations.Sum(r => r.AmountPaid);
+    private decimal TotalPaid => FilteredReservations.Sum(r => r.AmountPaid);
 }

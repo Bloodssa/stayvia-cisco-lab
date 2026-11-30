@@ -1,44 +1,94 @@
-@using System.Linq.Expressions
+@using db1.Entities.Dto
 
-<div class="field @Class">
-    <label for="@Id">@Label</label>
-    @if (ValueExpression is not null)
-    {
-        <InputTextArea id="@Id"
-                       rows="3"
-                       maxlength="255"
-                       autocomplete="street-address"
-                       class="input"
-                       placeholder="House no., street, barangay, city, province, ZIP"
-                       required="@Required"
-                       Value="@Value"
-                       ValueChanged="@ValueChanged"
-                       ValueExpression="@ValueExpression" />
-        <ValidationMessage For="@ValueExpression" class="field-error" />
-    }
-    else
-    {
-        <textarea id="@Id"
-                  name="@Name"
-                  rows="3"
-                  maxlength="255"
-                  autocomplete="street-address"
-                  class="input"
-                  placeholder="House no., street, barangay, city, province, ZIP"
-                  required="@Required">@Value</textarea>
-    }
+<div class="address-fields @Class">
+    <div class="form-grid">
+        <div class="field">
+            <label for="@($"{Id}-house")">House / Unit No.</label>
+            <input id="@($"{Id}-house")"
+                   name="@($"{Prefix}.HouseNumber")"
+                   type="text"
+                   maxlength="50"
+                   autocomplete="address-line2"
+                   class="input"
+                   placeholder="12B (optional)"
+                   value="@Value.HouseNumber" />
+        </div>
+        <div class="field">
+            <label for="@($"{Id}-street")">Street</label>
+            <input id="@($"{Id}-street")"
+                   name="@($"{Prefix}.Street")"
+                   type="text"
+                   maxlength="150"
+                   autocomplete="address-line1"
+                   class="input"
+                   placeholder="Rizal Ave."
+                   required="@Required"
+                   value="@Value.Street" />
+        </div>
+        <div class="field">
+            <label for="@($"{Id}-barangay")">Barangay</label>
+            <input id="@($"{Id}-barangay")"
+                   name="@($"{Prefix}.Barangay")"
+                   type="text"
+                   maxlength="100"
+                   class="input"
+                   placeholder="Malabanias (optional)"
+                   value="@Value.Barangay" />
+        </div>
+        <div class="field">
+            <label for="@($"{Id}-city")">City / Municipality</label>
+            <input id="@($"{Id}-city")"
+                   name="@($"{Prefix}.City")"
+                   type="text"
+                   maxlength="100"
+                   autocomplete="address-level2"
+                   class="input"
+                   placeholder="Angeles City"
+                   required="@Required"
+                   value="@Value.City" />
+        </div>
+        <div class="field">
+            <label for="@($"{Id}-province")">Province</label>
+            <input id="@($"{Id}-province")"
+                   name="@($"{Prefix}.Province")"
+                   type="text"
+                   maxlength="100"
+                   autocomplete="address-level1"
+                   class="input"
+                   placeholder="Pampanga"
+                   value="@Value.Province" />
+        </div>
+        <div class="field">
+            <label for="@($"{Id}-postal")">Postal code</label>
+            <input id="@($"{Id}-postal")"
+                   name="@($"{Prefix}.PostalCode")"
+                   type="text"
+                   maxlength="20"
+                   autocomplete="postal-code"
+                   class="input"
+                   placeholder="2009"
+                   value="@Value.PostalCode" />
+        </div>
+        <div class="field">
+            <label for="@($"{Id}-country")">Country</label>
+            <input id="@($"{Id}-country")"
+                   name="@($"{Prefix}.Country")"
+                   type="text"
+                   maxlength="100"
+                   autocomplete="country-name"
+                   class="input"
+                   placeholder="Philippines"
+                   required="@Required"
+                   value="@(string.IsNullOrWhiteSpace(Value.Country) ? "Philippines" : Value.Country)" />
+        </div>
+    </div>
     <span class="field-hint">Used for your billing statement.</span>
 </div>
 
 @code {
     [Parameter] public string Id { get; set; } = "address";
-    [Parameter] public string Label { get; set; } = "Address";
-    [Parameter] public string? Name { get; set; }
+    [Parameter] public string Prefix { get; set; } = "Address";
     [Parameter] public string? Class { get; set; }
     [Parameter] public bool Required { get; set; } = true;
-
-    [Parameter] public string? Value { get; set; }
-    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
-    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+    [Parameter] public AddressInput Value { get; set; } = new();
 }
-

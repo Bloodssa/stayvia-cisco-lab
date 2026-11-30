@@ -18,7 +18,7 @@ namespace db1.Repositories.Implementation
         private const string SelectRowCols = @"
             res.reservation_id,
             res.user_id,
-            u.full_name,
+            LTRIM(RTRIM(CONCAT(u.first_name, ' ', u.last_name))) AS full_name,
             u.email,
             u.contact_number,
             res.room_id,
@@ -89,7 +89,7 @@ namespace db1.Repositories.Implementation
             {
                 where.Append(@" AND (
                     CAST(res.reservation_id AS VARCHAR(20)) LIKE @q
-                    OR u.full_name LIKE @q
+                    OR LTRIM(RTRIM(CONCAT(u.first_name, ' ', u.last_name))) LIKE @q
                     OR u.email LIKE @q
                     OR rm.room_number LIKE @q
                 )");

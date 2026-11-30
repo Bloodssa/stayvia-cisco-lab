@@ -265,6 +265,72 @@
     border-color: var(--color-border-strong);
 }
 
+.feature-card-type {
+    padding: 20px;
+    gap: 14px;
+    justify-content: space-between;
+}
+
+.feature-type-title {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.feature-type-title h3 {
+    font-size: 19px;
+}
+
+.feature-type-title .subtext {
+    font-size: 13px;
+}
+
+.feature-type-tag {
+    display: inline-block;
+    margin-bottom: 4px;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    font-size: 12px;
+    font-weight: var(--weight-medium);
+}
+
+.feature-type-desc .room-desc-compact {
+    margin-top: 0;
+}
+
+.feature-type-foot {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 14px;
+    border-top: 1px solid var(--color-border);
+    margin-top: auto;
+}
+
+.feature-type-price strong {
+    display: block;
+    font-size: 17px;
+    font-variant-numeric: tabular-nums;
+}
+
+.feature-type-price .subtext {
+    font-size: 12px;
+}
+
+.feature-type-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+}
+
 .feature-media {
     position: relative;
     aspect-ratio: 4 / 3;

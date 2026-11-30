@@ -2,6 +2,7 @@
 using db1.Entities;
 using db1.Entities.Enums;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Stayvia.Core.Helpers;
 
 namespace stayv.Security
 {
@@ -12,7 +13,7 @@ namespace stayv.Security
         public static ClaimsPrincipal CreatePrincipal(User user)
         {
             bool complete = !string.IsNullOrWhiteSpace(user.ContactNumber)
-                         && !string.IsNullOrWhiteSpace(user.Address);
+                         && !AddressHelper.IsEmpty(user.Address);
 
             var claims = new List<Claim>
             {

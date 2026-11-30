@@ -714,13 +714,18 @@ namespace db1.Services.Implementation
 
         public async Task<ServiceResult<GuestListItem>> CreateWalkInGuestAsync(CreateWalkInGuestRequest request)
         {
-            var fullName = request.FullName.Trim();
+            var firstName = request.FirstName.Trim();
+            var lastName = request.LastName.Trim();
             var email = request.Email.Trim().ToLowerInvariant();
             var contact = request.ContactNumber.Trim();
-            var address = request.Address.Trim();
+            var address = request.Address is not null && !AddressHelper.IsEmpty(request.Address)
+                ? AddressHelper.Normalize(request.Address)
+                : null;
 
-            if (fullName.Length == 0 || fullName.Length > 100)
-                return ServiceResult<GuestListItem>.Fail("Full name is required (max 100 characters).");
+            if (firstName.Length == 0 || firstName.Length > 50)
+                return ServiceResult<GuestListItem>.Fail("First name is required (max 50 characters).");
+            if (lastName.Length == 0 || lastName.Length > 50)
+                return ServiceResult<GuestListItem>.Fail("Last name is required (max 50 characters).");
             if (string.IsNullOrWhiteSpace(email) || email.Length > 255)
                 return ServiceResult<GuestListItem>.Fail("Please enter a valid email address.");
             if (contact.Length == 0 || contact.Length > 25)
@@ -745,17 +750,18 @@ namespace db1.Services.Implementation
 
                 var user = new User
                 {
-                    FullName = fullName,
+                    FirstName = firstName,
+                    LastName = lastName,
                     Username = username,
                     Email = email,
                     Password = hashedPassword,
                     Role = UserRoles.Guest,
                     ContactNumber = contact,
-                    Address = string.IsNullOrWhiteSpace(address) ? "-" : address
+                    Address = address
                 };
 
                 long userId = await _userRepo.CreateAsync(user);
-                var guest = new GuestListItem(userId, fullName, username, email, contact);
+                var guest = new GuestListItem(userId, user.FullName, username, email, contact);
                 return ServiceResult<GuestListItem>.Ok(guest);
             }
             catch (SqlException ex) when (ex.Number is 2601 or 2627)

@@ -310,6 +310,18 @@
             return;
         }
 
+        if (checkIn < Today)
+        {
+            _formError = "Check-in date cannot be in the past.";
+            return;
+        }
+
+        if (checkOut <= checkIn)
+        {
+            _formError = "Check-out date must be after check-in date.";
+            return;
+        }
+
         var addOns = Form.ServiceId > 0
             ? new List<(long ServiceId, int Quantity)> { (Form.ServiceId, Form.ServiceQty) }
             : new List<(long ServiceId, int Quantity)>();
@@ -326,8 +338,6 @@
         if (!result.Success)
         {
             _formError = result.Error;
-            if (HttpContext is not null)
-                FlashMessages.Set(HttpContext, "error", result.Error ?? "Unable to submit your reservation request.");
             await LoadQuoteAndOverlapAsync();
             return;
         }

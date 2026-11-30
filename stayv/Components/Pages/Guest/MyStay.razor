@@ -137,16 +137,13 @@ else if (_overview is not null)
                 <div class="feature-rail">
                     @foreach (var rt in _featuredRoomTypes)
                     {
-                        var repRoom = _rooms.FirstOrDefault(r => r.RoomTypeId == rt.RoomTypeId);
-                        var href = repRoom is not null ? $"/rooms/{repRoom.RoomId}" : $"/rooms?type={rt.RoomTypeId}";
+                        var href = $"/my/rooms?type={rt.RoomTypeId}";
                         var lowest = PricingSvc.LowestCurrentRate(rt, _activeSeasons, Today);
-                        var photo = repRoom is not null ? RoomPhotoHelper.Resolve(repRoom.PrimaryImagePath, Env, ImageStorage) : null;
 
                         <RoomFeatureCard Href="@href"
                                          Title="@rt.Name"
                                          Meta="@($"Up to {rt.MaxOccupancy} guest(s) · {HotelInfo.BedSummary(rt.Name)}")"
                                          PricePerNight="@lowest"
-                                         ImageUrl="@photo"
                                          Description="@rt.Description" />
                     }
                 </div>

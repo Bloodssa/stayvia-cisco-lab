@@ -11,31 +11,30 @@
 @inject IPricingService PricingSvc
 @inject TimeProvider Clock
 @inject IWebHostEnvironment Env
-@inject NavigationManager Nav
 
 <PageTitle>@HotelInfo.Name · @HotelInfo.Address</PageTitle>
 
 @* 1. HERO *@
 <section id="home" class="hero-section">
     <div class="hero-frame">
-        @if (HasHomeImage("hero.jpg", out var heroSrc))
+        @if (HasHomeImage("hero.png", out var heroSrc) || HasHomeImage("hero.jpg", out heroSrc))
         {
             <img class="hero-img"
                  src="@heroSrc"
-                 alt="@HotelInfo.Name exterior in Lahug, Cebu City"
+                 alt="@HotelInfo.Name exterior in Clark Freeport Zone, Pampanga"
                  loading="eager" />
         }
         else
         {
             <div class="hero-placeholder">
                 <Icon Name="building" Size="32" />
-                <span>@HotelInfo.Name · Lahug, Cebu City</span>
+                <span>@HotelInfo.Name · Clark Freeport Zone, Pampanga</span>
             </div>
         }
 
         <div class="hero-panel">
-            <span class="hero-eyebrow">CEBU CITY · SINCE @HotelInfo.YearOpened</span>
-            <h1>A quiet stay in the middle of Cebu</h1>
+            <span class="hero-eyebrow">CLARK FREEPORT ZONE · PAMPANGA</span>
+            <h1>A refined stay in the heart of Clark</h1>
             <p>@HotelInfo.Tagline Check-in @HotelInfo.CheckInTime, check-out @HotelInfo.CheckOutTime.</p>
             <div class="hero-actions">
                 <a class="btn-lime" href="/rooms">Book Your Stay</a>
@@ -107,7 +106,7 @@
 <section id="rooms" class="home-section">
     <SectionHeader Label="ROOMS"
                    Title="Featured rooms"
-                   Text="Twelve rooms across four types. Weekday rates apply Sun–Thu; weekend rates apply Fri–Sat.">
+                   Text="Weekday rates apply Sun–Thu; weekend rates apply Fri–Sat.">
         <Action>
             <a class="section-link" href="/rooms">
                 <span>View all rooms</span>
@@ -119,17 +118,14 @@
     <div class="feature-rail">
         @foreach (var rt in _roomTypes)
         {
-            var repRoom = _rooms.FirstOrDefault(r => r.RoomTypeId == rt.RoomTypeId);
-            var href = repRoom is not null ? $"/rooms/{repRoom.RoomId}" : $"/rooms?type={rt.RoomTypeId}";
+            var href = $"/rooms?type={rt.RoomTypeId}";
             var lowest = PricingSvc.LowestCurrentRate(rt, _activeSeasons, Today);
             var tag = FeaturedTag(rt);
-            var photo = repRoom is not null ? GetRoomPhoto(repRoom) : null;
 
             <RoomFeatureCard Href="@href"
                              Title="@rt.Name"
                              Meta="@($"Up to {rt.MaxOccupancy} guest(s) · {HotelInfo.BedSummary(rt.Name)}")"
                              PricePerNight="@lowest"
-                             ImageUrl="@photo"
                              Tag="@tag"
                              Description="@rt.Description" />
         }
@@ -344,22 +340,22 @@
 <section id="about" class="home-section">
     <div class="about-grid">
         <div class="about-media">
-            @if (HasHomeImage("about.jpg", out var aboutSrc))
+            @if (HasHomeImage("about.png", out var aboutSrc) || HasHomeImage("about.jpg", out aboutSrc) || HasHomeImage("hero.png", out aboutSrc))
             {
-                <img src="@aboutSrc" alt="Inside @HotelInfo.Name in Lahug, Cebu City" loading="lazy" />
+                <img src="@aboutSrc" alt="@HotelInfo.Name in Clark Freeport Zone, Pampanga" loading="lazy" />
             }
             else
             {
                 <div class="about-placeholder">
                     <Icon Name="building" Size="28" />
-                    <span>@HotelInfo.Name · Lahug, Cebu City</span>
+                    <span>@HotelInfo.Name · Clark Freeport Zone, Pampanga</span>
                 </div>
             }
         </div>
 
         <div class="about-copy">
             <SectionHeader Label="ABOUT US"
-                           Title="Twelve rooms in Lahug, five minutes from IT Park" />
+                           Title="In the heart of Clark Freeport Zone, minutes from the airport" />
             <p>@HotelInfo.About</p>
 
             <div class="facts-row">
@@ -402,8 +398,8 @@
         <li class="why-item">
             <span class="why-num">04</span>
             <div>
-                <h3>Central Lahug, Cebu location</h3>
-                <p class="subtext">Located on Salinas Drive, five minutes from Cebu IT Park and a short ride from downtown.</p>
+                <h3>Central Clark Freeport Zone location</h3>
+                <p class="subtext">Located along Manuel A. Roxas Highway in Clark, Pampanga, minutes from Clark International Airport and dining districts.</p>
             </div>
         </li>
     </ol>
@@ -412,7 +408,7 @@
 @* 9. CONTACT & LOCATION *@
 <section id="contact" class="home-section">
     <SectionHeader Label="CONTACT &amp; LOCATION"
-                   Title="Find us in Lahug, Cebu City"
+                   Title="Find us in Clark, Pampanga"
                    Text="Questions about your dates or group bookings? Reach our front desk directly." />
 
     <div class="contact-grid">
@@ -451,12 +447,16 @@
         </div>
 
         <div class="map-card">
-            <div class="map-surface" aria-label="Map pin for @HotelInfo.Address">
-                <div class="map-street-h" aria-hidden="true"></div>
-                <div class="map-street-v" aria-hidden="true"></div>
+            <div class="map-surface" aria-label="Photos and map pin for @HotelInfo.Address">
+                <div class="map-photo-grid">
+                    <img src="/images/loc1.webp" alt="Clark Freeport Zone view 1" loading="lazy" />
+                    <img src="/images/loc2.webp" alt="Clark Freeport Zone view 2" loading="lazy" />
+                    <img src="/images/loc3.webp" alt="Clark Freeport Zone view 3" loading="lazy" />
+                    <img src="/images/loc4.webp" alt="Clark Freeport Zone view 4" loading="lazy" />
+                </div>
                 <span class="map-pin-badge">
                     <Icon Name="map-pin" Size="16" />
-                    <span>Salinas Drive, Lahug</span>
+                    <span>Clark Freeport Zone, Pampanga</span>
                 </span>
             </div>
             <a class="btn-outline" href="@HotelInfo.MapUrl" target="_blank" rel="noopener">Open in Google Maps</a>
@@ -490,7 +490,7 @@
             var dest = u.IsInRole(db1.Entities.Enums.UserRoles.Admin) ? "/admin"
                      : u.IsInRole(db1.Entities.Enums.UserRoles.FrontDesk) ? "/frontdesk"
                      : "/my";
-            Nav.NavigateTo(dest, replace: true);
+            HttpContext!.Response.Redirect(dest);
             return;
         }
         var typesTask = RoomTypeSvc.GetAllAsync();

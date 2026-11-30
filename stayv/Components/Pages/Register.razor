@@ -20,18 +20,22 @@
     <EditForm Model="Input" FormName="register" method="post" OnValidSubmit="RegisterUser" class="auth-form auth-grid">
         <DataAnnotationsValidator />
 
-        <FormField Id="fullName" Label="Full name" Placeholder="Juan Dela Cruz"
-                   AutoComplete="name" @bind-Value="Input.FullName" />
+        <FormField Id="firstName" Label="First name" Placeholder="Juan"
+                   AutoComplete="given-name" @bind-Value="Input.FirstName" />
+        <FormField Id="lastName" Label="Last name" Placeholder="Dela Cruz"
+                   AutoComplete="family-name" @bind-Value="Input.LastName" />
+
         <FormField Id="username" Label="Username" Placeholder="juandelacruz"
                    AutoComplete="username" @bind-Value="Input.Username" />
-
         <FormField Id="email" Label="Email" Type="email" Placeholder="name@email.com"
                    AutoComplete="email" @bind-Value="Input.Email" />
+
         <PhoneField Id="contactNumber"
+                    Class="span-2"
                     @bind-CountryCode="Input.CountryCode"
                     @bind-Value="Input.ContactNumber" />
 
-        <AddressField Id="address" Class="span-2" @bind-Value="Input.Address" />
+        <AddressField Id="address" Class="span-2" Prefix="Input.Address" Value="Input.Address" />
 
         <FormField Id="password" Label="Password" Type="password" Placeholder="Create a password"
                    AutoComplete="new-password" @bind-Value="Input.Password" />
@@ -82,11 +86,12 @@
     private async Task RegisterUser()
     {
         var result = await Auth.RegisterGuestAsync(new RegisterRequest(
-            Input.FullName!,
+            Input.FirstName!,
+            Input.LastName!,
             Input.Username!,
             Input.Email!,
             PhoneNumbers.Normalize(Input.CountryCode, Input.ContactNumber),
-            Input.Address!,
+            Input.Address,
             Input.Password!));
 
         if (!result.Success)

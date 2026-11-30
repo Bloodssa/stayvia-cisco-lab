@@ -131,21 +131,24 @@ namespace db1.Entities.Dto
 
     public record GuestProfileDto(
         long UserId,
+        string FirstName,
+        string LastName,
         string FullName,
         string Username,
         string Email,
         string ContactNumber,
-        string Address,
+        Address? Address,
         string SignInMethod,
         bool IsGoogleLinked,
         bool HasPassword,
         string Role);
 
     public record UpdateProfileRequest(
-        string FullName,
+        string FirstName,
+        string LastName,
         string Email,
         string ContactNumber,
-        string Address);
+        AddressInput Address);
 
     public record ChangePasswordRequest(
         string CurrentPassword,
@@ -157,9 +160,10 @@ namespace db1.Entities.Dto
         string ConfirmPassword);
 
     public record CompleteProfileRequest(
-        string FullName,
+        string FirstName,
+        string LastName,
         string ContactNumber,
-        string Address,
+        AddressInput Address,
         string? NewPassword = null,
         string? ConfirmPassword = null);
 

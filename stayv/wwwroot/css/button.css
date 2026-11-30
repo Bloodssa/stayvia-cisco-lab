@@ -35,6 +35,30 @@
         background: var(--color-accent-hover);
     }
 
+.btn-ink {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-btn);
+    background: var(--color-text);
+    color: var(--color-on-dark);
+    font: inherit;
+    font-size: 14px;
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: opacity .15s;
+}
+
+    .btn-ink:hover {
+        opacity: 0.9;
+    }
+
 /* Big full-width buttons (auth forms) */
 .btn-primary, .btn-google {
     display: flex;

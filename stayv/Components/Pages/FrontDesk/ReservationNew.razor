@@ -245,6 +245,12 @@
             return;
         }
 
+        if (checkOut <= checkIn)
+        {
+            _formError = "Check-out date must be after check-in date.";
+            return;
+        }
+
         var addOns = Form.ServiceId > 0
             ? new List<(long ServiceId, int Quantity)> { (Form.ServiceId, Form.ServiceQty) }
             : new List<(long ServiceId, int Quantity)>();

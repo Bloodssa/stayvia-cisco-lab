@@ -6,11 +6,12 @@ namespace db1.Entities.Dto
      * REQUEST
      */
     public record RegisterRequest(
-        string FullName, 
+        string FirstName,
+        string LastName,
         string Username, 
         string Email,
         string ContactNumber, 
-        string Address, 
+        AddressInput Address, 
         string Password
     );
 
@@ -21,11 +22,13 @@ namespace db1.Entities.Dto
 
     public record UserDto(
         long UserId,
+        string FirstName,
+        string LastName,
         string FullName,
         string UserName,
         string Email,
         string ContactNumber,
-        string Address,
+        Address? Address,
         string Password
     );
 
@@ -51,9 +54,13 @@ namespace db1.Entities.Dto
 
     public class RegisterInput
     {
-        [Required(ErrorMessage = "Full name is required.")]
-        [StringLength(100)]
-        public string? FullName { get; set; }
+        [Required(ErrorMessage = "First name is required.")]
+        [StringLength(50, ErrorMessage = "First name can be up to 50 characters.")]
+        public string? FirstName { get; set; }
+
+        [Required(ErrorMessage = "Last name is required.")]
+        [StringLength(50, ErrorMessage = "Last name can be up to 50 characters.")]
+        public string? LastName { get; set; }
 
         [Required(ErrorMessage = "Username is required.")]
         [StringLength(50, MinimumLength = 3, ErrorMessage = "Username must be 3-50 characters.")]
@@ -68,8 +75,7 @@ namespace db1.Entities.Dto
         [Required(ErrorMessage = "Contact number is required.")]
         public string? ContactNumber { get; set; }
 
-        [Required(ErrorMessage = "Address is required.")]
-        public string? Address { get; set; }
+        public AddressInput Address { get; set; } = new();
 
         [Required(ErrorMessage = "Password is required.")]
         [MinLength(8, ErrorMessage = "Password must be at least 8 characters.")]

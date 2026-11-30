@@ -18,12 +18,12 @@ namespace db1.Repositories.Interfaces
 
         Task<IReadOnlyList<UserListItem>> GetAllAsync(bool excludeAdmin);
         Task<bool> UpdateAsync(User user);
-        Task<bool> UpdateProfileAsync(long userId, string fullName, string email, string contactNumber, string address);
+        Task<bool> UpdateProfileAsync(long userId, string firstName, string lastName, string email, string contactNumber, Address address);
         Task<bool> UpdatePasswordAsync(long userId, string hashedPassword);
         Task<bool> SetPasswordAsync(long userId, string hashedPassword);
         Task SetGoogleIdAsync(long userId, string googleId);
         Task ClearGoogleIdAsync(long userId);
-        Task<bool> CompleteProfileAsync(long userId, string fullName, string contactNumber, string address);
+        Task<bool> CompleteProfileAsync(long userId, string firstName, string lastName, string contactNumber, Address address);
         Task<bool> RemoveGoogleLinkAsync(long userId);
     }
 }

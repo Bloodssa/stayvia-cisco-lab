@@ -41,9 +41,14 @@
 
         <div class="form-grid">
             <div class="field">
-                <label for="cp-name">Full name</label>
-                <input id="cp-name" name="Form.FullName" type="text" class="input"
-                       maxlength="100" required value="@Form.FullName" />
+                <label for="cp-first">First name</label>
+                <input id="cp-first" name="Form.FirstName" type="text" class="input"
+                       maxlength="50" required value="@Form.FirstName" />
+            </div>
+            <div class="field">
+                <label for="cp-last">Last name</label>
+                <input id="cp-last" name="Form.LastName" type="text" class="input"
+                       maxlength="50" required value="@Form.LastName" />
             </div>
         </div>
 
@@ -56,7 +61,7 @@
         </div>
 
         <div style="margin-top:12px;">
-            <AddressField Id="cp-address" Name="Form.Address" Value="@Form.Address" />
+            <AddressField Id="cp-address" Prefix="Form.Address" Value="Form.Address" />
         </div>
 
         @if (!_hasPassword)
@@ -120,17 +125,22 @@
         {
             _hasPassword = profile.Value.HasPassword;
             _isGoogleLinked = profile.Value.IsGoogleLinked;
-            if (string.IsNullOrWhiteSpace(Form.FullName))
-                Form.FullName = profile.Value.FullName;
+            if (string.IsNullOrWhiteSpace(Form.FirstName))
+                Form.FirstName = profile.Value.FirstName;
+            if (string.IsNullOrWhiteSpace(Form.LastName))
+                Form.LastName = profile.Value.LastName;
+            if (AddressHelper.IsEmpty(Form.Address) && profile.Value.Address is not null)
+                Form.Address = AddressHelper.ToInput(profile.Value.Address);
         }
     }
 
     private async Task HandleSubmit()
     {
         var result = await AccountSvc.CompleteProfileAsync(new CompleteProfileRequest(
-            Form.FullName ?? "",
+            Form.FirstName ?? "",
+            Form.LastName ?? "",
             PhoneNumbers.Normalize(Form.CountryCode, Form.ContactNumber),
-            Form.Address ?? "",
+            Form.Address,
             Form.NewPassword,
             Form.ConfirmPassword));
 
@@ -159,10 +169,11 @@
 
     public sealed class CompleteProfileForm
     {
-        public string? FullName { get; set; }
+        public string? FirstName { get; set; }
+        public string? LastName { get; set; }
         public string? CountryCode { get; set; } = "+63";
         public string? ContactNumber { get; set; }
-        public string? Address { get; set; }
+        public AddressInput Address { get; set; } = new();
         public string? NewPassword { get; set; }
         public string? ConfirmPassword { get; set; }
     }

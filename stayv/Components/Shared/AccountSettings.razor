@@ -29,9 +29,14 @@ else if (_profile is not null)
                     <AntiforgeryToken />
                     <div class="form-grid">
                         <div class="field">
-                            <label for="prof-name">Full name</label>
-                            <input id="prof-name" name="ProfileForm.FullName" type="text" class="input"
-                                   maxlength="100" required value="@ProfileForm.FullName" />
+                            <label for="prof-first">First name</label>
+                            <input id="prof-first" name="ProfileForm.FirstName" type="text" class="input"
+                                   maxlength="50" required value="@ProfileForm.FirstName" />
+                        </div>
+                        <div class="field">
+                            <label for="prof-last">Last name</label>
+                            <input id="prof-last" name="ProfileForm.LastName" type="text" class="input"
+                                   maxlength="50" required value="@ProfileForm.LastName" />
                         </div>
                         <div class="field">
                             <label for="prof-username">Username</label>
@@ -52,13 +57,14 @@ else if (_profile is not null)
                             }
                         </div>
                         <PhoneField Id="prof-contact"
+                                    Class="span-2"
                                     CountryCodeName="ProfileForm.CountryCode"
                                     NationalName="ProfileForm.ContactNumber"
                                     CountryCode="@ProfileForm.CountryCode"
                                     Value="@ProfileForm.ContactNumber" />
                     </div>
                     <div style="margin-top:12px;">
-                        <AddressField Id="prof-address" Name="ProfileForm.Address" Value="@ProfileForm.Address" />
+                        <AddressField Id="prof-address" Prefix="ProfileForm.Address" Value="ProfileForm.Address" />
                     </div>
                     <div style="margin-top:16px; display:flex; align-items:center; gap:12px;">
                         <button type="submit" class="btn-lime">Save changes</button>
@@ -215,9 +221,10 @@ else if (_profile is not null)
         if (!result.Success) { _loadError = result.Error; return; }
 
         _profile = result.Value;
-        if (!string.IsNullOrWhiteSpace(ProfileForm.FullName)) return; // POST – keep form values
+        if (!string.IsNullOrWhiteSpace(ProfileForm.FirstName)) return; // POST – keep form values
 
-        ProfileForm.FullName = _profile!.FullName;
+        ProfileForm.FirstName = _profile!.FirstName;
+        ProfileForm.LastName = _profile.LastName;
         ProfileForm.Email = _profile.Email;
         if (PhoneNumbers.TrySplit(_profile.ContactNumber, out var cc, out var nat))
         {
@@ -229,16 +236,17 @@ else if (_profile is not null)
             ProfileForm.CountryCode = "+63";
             ProfileForm.ContactNumber = _profile.ContactNumber;
         }
-        ProfileForm.Address = _profile.Address;
+        ProfileForm.Address = AddressHelper.ToInput(_profile.Address);
     }
 
     private async Task HandleSaveProfile()
     {
         var result = await AccountSvc.UpdateProfileAsync(new UpdateProfileRequest(
-            ProfileForm.FullName ?? "",
+            ProfileForm.FirstName ?? "",
+            ProfileForm.LastName ?? "",
             ProfileForm.Email ?? "",
             PhoneNumbers.Normalize(ProfileForm.CountryCode, ProfileForm.ContactNumber),
-            ProfileForm.Address ?? ""));
+            ProfileForm.Address));
 
         if (!result.Success)
         {
@@ -304,11 +312,12 @@ else if (_profile is not null)
 
     public sealed class ProfileFormModel
     {
-        public string? FullName { get; set; }
+        public string? FirstName { get; set; }
+        public string? LastName { get; set; }
         public string? Email { get; set; }
         public string? CountryCode { get; set; } = "+63";
         public string? ContactNumber { get; set; }
-        public string? Address { get; set; }
+        public AddressInput Address { get; set; } = new();
     }
 
     public sealed class PasswordFormModel

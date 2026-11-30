@@ -59,11 +59,24 @@
     color: var(--color-muted);
 }
 
+.table-truncate {
+    display: block;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .table-actions {
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
+    flex-wrap: nowrap;
     gap: 6px;
+}
+
+.table-actions > * {
+    flex-shrink: 0;
 }
 
 /* Pagination */

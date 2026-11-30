@@ -85,7 +85,7 @@
             AuthClaims.CreatePrincipal(user));
 
         // Redirect to complete-profile if contact/address is missing
-        if (string.IsNullOrWhiteSpace(user.ContactNumber) || string.IsNullOrWhiteSpace(user.Address))
+        if (string.IsNullOrWhiteSpace(user.ContactNumber) || Stayvia.Core.Helpers.AddressHelper.IsEmpty(user.Address))
         {
             var home = AuthClaims.HomeFor(user);
             var encodedReturn = Uri.EscapeDataString(AuthClaims.IsSafeLocalUrl(ReturnUrl) ? ReturnUrl! : home);

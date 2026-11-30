@@ -8,6 +8,11 @@
 
 <PageTitle>@(_detail is null ? "Room" : $"{_detail.RoomType.Name} · Room {_detail.Room.RoomNumber}") · @HotelInfo.Name</PageTitle>
 
+@if (!string.IsNullOrEmpty(_dateError))
+{
+    <Toast Type="error" Title="Invalid dates" Message="@_dateError" />
+}
+
 @if (!string.IsNullOrEmpty(_loadError) || _detail is null)
 {
     <EmptyState IconName="bed" Title="Room not found" Text="@(_loadError ?? "This room does not exist.")">
@@ -145,6 +150,7 @@ else
     private GuestRoomDetailDto? _detail;
     private ActiveCheckInDto? _activeCheckIn;
     private string? _loadError;
+    private string? _dateError;
 
     private DateOnly Today => HotelTime.Today(Clock);
     private int GuestCount => Math.Clamp(Guests ?? 2, 1, 10);
@@ -156,6 +162,11 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        if (ParsedCheckIn.HasValue && ParsedCheckIn.Value < Today)
+            _dateError = "Check-in date cannot be in the past.";
+        else if (ParsedCheckIn.HasValue && ParsedCheckOut.HasValue && ParsedCheckOut.Value <= ParsedCheckIn.Value)
+            _dateError = "Check-out date must be after check-in date.";
+
         var detailTask = PortalSvc.GetRoomForGuestAsync(RoomId, ParsedCheckIn, ParsedCheckOut, Guests);
         var checkInTask = StaySvc.GetActiveCheckInAsync();
         await Task.WhenAll(detailTask, checkInTask);

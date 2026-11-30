@@ -309,7 +309,105 @@ public sealed class ReportExportService(
 
     // ─── 4. BILLING ───────────────────────────────────────────────────────────
 
-    public async Task<byte[]> BillingAsPdfAsync(long reservationId)
+    public Task<byte[]> BillingAsPdfAsync(long reservationId)
+        => BillingAsPdfAsync(reservationId, 0, "all");
+
+    public async Task<byte[]> BillingAsPdfAsync(long reservationId, long guestId, string? period)
+    {
+        if (reservationId > 0)
+            return await SingleReservationBillingPdfAsync(reservationId);
+
+        var (guestLabel, rows) = await GetFilteredReservationsAsync(guestId, period);
+        string subtitle = $"{guestLabel} · {PeriodLabel(period)} · {rows.Count} reservation(s)";
+        decimal totalCharges = rows.Where(r => r.Status != ReservationStatuses.Cancelled).Sum(r => r.GrandTotal);
+        decimal totalPaid = rows.Sum(r => r.AmountPaid);
+        decimal totalBalance = rows.Where(r => r.Status != ReservationStatuses.Cancelled).Sum(r => Math.Max(0m, r.Balance));
+
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4.Landscape());
+                page.Margin(2, Unit.Centimetre);
+                page.Header().Element(c => PdfHeader(c, "Reservation / Billing Summary", subtitle));
+                page.Content().PaddingTop(16).Column(col =>
+                {
+                    col.Item().Row(row =>
+                    {
+                        void Card(RowDescriptor rw, string label, string value)
+                            => rw.RelativeItem().Border(1).BorderColor(Colors.Grey.Lighten2)
+                                 .Padding(10).Column(c =>
+                                 {
+                                     c.Item().Text(label).FontSize(9).FontColor(Colors.Grey.Medium);
+                                     c.Item().Text(value).FontSize(13).Bold();
+                                 });
+
+                        Card(row, "Reservations", rows.Count.ToString());
+                        Card(row, "Total Charges", Money(totalCharges));
+                        Card(row, "Total Paid", Money(totalPaid));
+                        Card(row, "Balance Due", Money(totalBalance));
+                    });
+
+                    col.Item().PaddingTop(16).Table(table =>
+                    {
+                        table.ColumnsDefinition(cols =>
+                        {
+                            cols.ConstantColumn(60);
+                            cols.RelativeColumn(2);
+                            cols.RelativeColumn(1);
+                            cols.RelativeColumn(2);
+                            cols.RelativeColumn(1.2f);
+                            cols.RelativeColumn(1.3f);
+                            cols.RelativeColumn(1.3f);
+                            cols.RelativeColumn(1.3f);
+                        });
+
+                        static void Th(IContainer c, string text) =>
+                            c.Background(Colors.Grey.Lighten3).Padding(6)
+                             .Text(text).Bold().FontSize(10);
+
+                        table.Header(h =>
+                        {
+                            h.Cell().Element(c => Th(c, "Res #"));
+                            h.Cell().Element(c => Th(c, "Guest"));
+                            h.Cell().Element(c => Th(c, "Room"));
+                            h.Cell().Element(c => Th(c, "Stay dates"));
+                            h.Cell().Element(c => Th(c, "Status"));
+                            h.Cell().Element(c => Th(c, "Total"));
+                            h.Cell().Element(c => Th(c, "Paid"));
+                            h.Cell().Element(c => Th(c, "Balance"));
+                        });
+
+                        if (rows.Count == 0)
+                        {
+                            table.Cell().ColumnSpan(8).Padding(8)
+                                 .Text("No reservations found for this filter.").FontSize(10).FontColor(Colors.Grey.Medium);
+                        }
+                        else
+                        {
+                            bool alt = false;
+                            foreach (var r in rows)
+                            {
+                                string bg = alt ? Colors.Grey.Lighten5 : Colors.White;
+                                alt = !alt;
+                                table.Cell().Background(bg).Padding(6).Text($"#{r.ReservationId}").Bold().FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).Text(r.GuestName).FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).Text($"Room {r.RoomNumber}").FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).Text($"{Dt(r.CheckInDate)} – {Dt(r.CheckOutDate)}").FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).Text(r.Status).FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).AlignRight().Text(Money(r.GrandTotal)).FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).AlignRight().Text(Money(r.AmountPaid)).FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).AlignRight().Text(Money(Math.Max(0m, r.Balance))).FontSize(9.5f);
+                            }
+                        }
+                    });
+                });
+                page.Footer().Element(PdfFooter);
+            });
+        }).GeneratePdf();
+    }
+
+    private async Task<byte[]> SingleReservationBillingPdfAsync(long reservationId)
     {
         var bill = await GetBill(reservationId);
         if (bill is null)
@@ -431,8 +529,25 @@ public sealed class ReportExportService(
         }).GeneratePdf();
     }
 
-    public async Task<byte[]> BillingAsCsvAsync(long reservationId)
+    public Task<byte[]> BillingAsCsvAsync(long reservationId)
+        => BillingAsCsvAsync(reservationId, 0, "all");
+
+    public async Task<byte[]> BillingAsCsvAsync(long reservationId, long guestId, string? period)
     {
+        if (reservationId <= 0)
+        {
+            var (_, rows) = await GetFilteredReservationsAsync(guestId, period);
+            return BuildCsv(
+                rows.Select(r => new[]
+                {
+                    r.ReservationId.ToString(), r.GuestName, $"Room {r.RoomNumber}",
+                    r.CheckInDate.ToString("yyyy-MM-dd"), r.CheckOutDate.ToString("yyyy-MM-dd"),
+                    r.Status, r.GrandTotal.ToString("F2"), r.AmountPaid.ToString("F2"),
+                    Math.Max(0m, r.Balance).ToString("F2")
+                }),
+                ["Res #", "Guest", "Room", "Check-in", "Check-out", "Status", "Total", "Paid", "Balance"]);
+        }
+
         var bill = await GetBill(reservationId);
         if (bill is null) return BuildCsv([], ["No data"]);
 
@@ -455,10 +570,13 @@ public sealed class ReportExportService(
 
     // ─── 5. GUEST HISTORY ─────────────────────────────────────────────────────
 
-    public async Task<byte[]> GuestHistoryAsPdfAsync(long guestId)
+    public Task<byte[]> GuestHistoryAsPdfAsync(long guestId)
+        => GuestHistoryAsPdfAsync(guestId, "all");
+
+    public async Task<byte[]> GuestHistoryAsPdfAsync(long guestId, string? period)
     {
-        var (guest, reservations) = await GetGuestData(guestId);
-        string guestLabel = guest is not null ? $"{guest.FullName} ({guest.Email})" : $"Guest #{guestId}";
+        var (guestLabel, reservations) = await GetFilteredReservationsAsync(guestId, period);
+        string subtitle = $"{guestLabel} · {PeriodLabel(period)}";
 
         decimal totalBilled = reservations.Where(r => r.Status != ReservationStatuses.Cancelled).Sum(r => r.GrandTotal);
         decimal totalPaid = reservations.Sum(r => r.AmountPaid);
@@ -469,7 +587,7 @@ public sealed class ReportExportService(
             {
                 page.Size(PageSizes.A4.Landscape());
                 page.Margin(2, Unit.Centimetre);
-                page.Header().Element(c => PdfHeader(c, "Guest Transaction History", guestLabel));
+                page.Header().Element(c => PdfHeader(c, "Guest Transaction History", subtitle));
                 page.Content().PaddingTop(16).Column(col =>
                 {
                     col.Item().Row(row =>
@@ -492,12 +610,13 @@ public sealed class ReportExportService(
                     {
                         table.ColumnsDefinition(cols =>
                         {
-                            cols.ConstantColumn(70);
+                            cols.ConstantColumn(65);
+                            cols.RelativeColumn(2);
                             cols.RelativeColumn(1);
                             cols.RelativeColumn(2);
-                            cols.RelativeColumn(1.5f);
-                            cols.RelativeColumn(1.5f);
-                            cols.RelativeColumn(1.5f);
+                            cols.RelativeColumn(1.2f);
+                            cols.RelativeColumn(1.3f);
+                            cols.RelativeColumn(1.3f);
                         });
 
                         static void Th(IContainer c, string text) =>
@@ -507,6 +626,7 @@ public sealed class ReportExportService(
                         table.Header(h =>
                         {
                             h.Cell().Element(c => Th(c, "Res #"));
+                            h.Cell().Element(c => Th(c, "Guest"));
                             h.Cell().Element(c => Th(c, "Room"));
                             h.Cell().Element(c => Th(c, "Stay dates"));
                             h.Cell().Element(c => Th(c, "Status"));
@@ -514,17 +634,26 @@ public sealed class ReportExportService(
                             h.Cell().Element(c => Th(c, "Paid"));
                         });
 
-                        bool alt = false;
-                        foreach (var r in reservations)
+                        if (reservations.Count == 0)
                         {
-                            string bg = alt ? Colors.Grey.Lighten5 : Colors.White;
-                            alt = !alt;
-                            table.Cell().Background(bg).Padding(6).Text($"#{r.ReservationId}").Bold().FontSize(10);
-                            table.Cell().Background(bg).Padding(6).Text($"Room {r.RoomNumber}").FontSize(10);
-                            table.Cell().Background(bg).Padding(6).Text($"{Dt(r.CheckInDate)} – {Dt(r.CheckOutDate)}").FontSize(10);
-                            table.Cell().Background(bg).Padding(6).Text(r.Status).FontSize(10);
-                            table.Cell().Background(bg).Padding(6).AlignRight().Text(Money(r.GrandTotal)).FontSize(10);
-                            table.Cell().Background(bg).Padding(6).AlignRight().Text(Money(r.AmountPaid)).FontSize(10);
+                            table.Cell().ColumnSpan(7).Padding(8)
+                                 .Text("No transactions found for this filter.").FontSize(10).FontColor(Colors.Grey.Medium);
+                        }
+                        else
+                        {
+                            bool alt = false;
+                            foreach (var r in reservations)
+                            {
+                                string bg = alt ? Colors.Grey.Lighten5 : Colors.White;
+                                alt = !alt;
+                                table.Cell().Background(bg).Padding(6).Text($"#{r.ReservationId}").Bold().FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).Text(r.GuestName).FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).Text($"Room {r.RoomNumber}").FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).Text($"{Dt(r.CheckInDate)} – {Dt(r.CheckOutDate)}").FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).Text(r.Status).FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).AlignRight().Text(Money(r.GrandTotal)).FontSize(9.5f);
+                                table.Cell().Background(bg).Padding(6).AlignRight().Text(Money(r.AmountPaid)).FontSize(9.5f);
+                            }
                         }
                     });
                 });
@@ -533,38 +662,67 @@ public sealed class ReportExportService(
         }).GeneratePdf();
     }
 
-    public async Task<byte[]> GuestHistoryAsCsvAsync(long guestId)
+    public Task<byte[]> GuestHistoryAsCsvAsync(long guestId)
+        => GuestHistoryAsCsvAsync(guestId, "all");
+
+    public async Task<byte[]> GuestHistoryAsCsvAsync(long guestId, string? period)
     {
-        var (_, reservations) = await GetGuestData(guestId);
+        var (_, reservations) = await GetFilteredReservationsAsync(guestId, period);
         return BuildCsv(
             reservations.Select(r => new[]
             {
-                r.ReservationId.ToString(), $"Room {r.RoomNumber}",
+                r.ReservationId.ToString(), r.GuestName, $"Room {r.RoomNumber}",
                 r.CheckInDate.ToString("yyyy-MM-dd"), r.CheckOutDate.ToString("yyyy-MM-dd"),
                 r.Status, r.GrandTotal.ToString("F2"), r.AmountPaid.ToString("F2"), r.Balance.ToString("F2")
             }),
-            ["Res #", "Room", "Check-in", "Check-out", "Status", "Grand Total", "Amount Paid", "Balance"]);
+            ["Res #", "Guest", "Room", "Check-in", "Check-out", "Status", "Grand Total", "Amount Paid", "Balance"]);
     }
 
-    private async Task<(UserListItem? guest, IReadOnlyList<ReservationRowDto> reservations)> GetGuestData(long guestId)
+    private async Task<(string guestLabel, IReadOnlyList<ReservationRowDto> reservations)> GetFilteredReservationsAsync(long guestId, string? period)
     {
         var usersTask = userSvc.GetAllAsync();
         var resTask = staySvc.SearchAsync(new ReservationQuery(Page: 1, PageSize: 500));
         await Task.WhenAll(usersTask, resTask);
 
-        UserListItem? guest = null;
-        if (usersTask.Result.Success && usersTask.Result.Value is not null)
-            guest = usersTask.Result.Value.FirstOrDefault(u => u.UserId == guestId);
+        string guestLabel = "All guests";
+        if (guestId > 0)
+        {
+            UserListItem? guest = usersTask.Result.Success && usersTask.Result.Value is not null
+                ? usersTask.Result.Value.FirstOrDefault(u => u.UserId == guestId)
+                : null;
+            guestLabel = guest is not null ? $"{guest.FullName} ({guest.Email})" : $"Guest #{guestId}";
+        }
+
+        DateOnly? cutoff = PeriodCutoff(period, HotelTime.Today(clock));
 
         IReadOnlyList<ReservationRowDto> reservations = [];
         if (resTask.Result.Success && resTask.Result.Value is not null)
+        {
             reservations = resTask.Result.Value.Items
-                .Where(r => r.UserId == guestId)
+                .Where(r => (guestId <= 0 || r.UserId == guestId)
+                         && (!cutoff.HasValue || r.CheckInDate >= cutoff.Value))
                 .OrderByDescending(r => r.CheckInDate)
                 .ToList();
+        }
 
-        return (guest, reservations);
+        return (guestLabel, reservations);
     }
+
+    private static DateOnly? PeriodCutoff(string? period, DateOnly today) => period?.ToLowerInvariant() switch
+    {
+        "1w" => today.AddDays(-7),
+        "6m" => today.AddMonths(-6),
+        "1y" => today.AddYears(-1),
+        _ => null
+    };
+
+    private static string PeriodLabel(string? period) => period?.ToLowerInvariant() switch
+    {
+        "1w" => "Last 1 week",
+        "6m" => "Last 6 months",
+        "1y" => "Last 1 year",
+        _ => "All time"
+    };
 
     // ─── private helpers ──────────────────────────────────────────────────────
 

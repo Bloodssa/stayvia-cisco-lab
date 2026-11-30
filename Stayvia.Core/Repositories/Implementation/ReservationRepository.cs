@@ -17,7 +17,7 @@ namespace db1.Repositories.Implementation
             const string baseSql = @"
                 SELECT TOP (@limit)
                     r.reservation_id,
-                    u.full_name,
+                    LTRIM(RTRIM(CONCAT(u.first_name, ' ', u.last_name))) AS full_name,
                     ISNULL(NULLIF(u.contact_number, ''), '-') AS contact_number,
                     ISNULL(u.email, '-') AS email,
                     rm.room_number,
@@ -34,7 +34,7 @@ namespace db1.Repositories.Implementation
                 JOIN room_types rt ON rt.room_type_id = rm.room_type_id
                 WHERE 1=1
                   AND (@search IS NULL OR r.reservation_id = TRY_CAST(@search AS BIGINT)
-                       OR u.full_name LIKE '%' + @search + '%'
+                       OR LTRIM(RTRIM(CONCAT(u.first_name, ' ', u.last_name))) LIKE '%' + @search + '%'
                        OR u.contact_number LIKE '%' + @search + '%'
                        OR rm.room_number LIKE '%' + @search + '%')
                   AND (@status IS NULL OR r.status = @status)
@@ -89,7 +89,7 @@ namespace db1.Repositories.Implementation
                 SELECT
                     r.reservation_id,
                     r.user_id,
-                    u.full_name,
+                    LTRIM(RTRIM(CONCAT(u.first_name, ' ', u.last_name))) AS full_name,
                     ISNULL(NULLIF(u.contact_number, ''), '-') AS contact_number,
                     ISNULL(u.email, '-') AS email,
                     r.room_id,
@@ -546,15 +546,15 @@ namespace db1.Repositories.Implementation
         public async Task<IReadOnlyList<GuestListItem>> GetGuestsAsync(string? search)
         {
             const string sql = @"
-                SELECT TOP 100 user_id, full_name, username, email, contact_number
+                SELECT TOP 100 user_id, LTRIM(RTRIM(CONCAT(first_name, ' ', last_name))) AS full_name, username, email, contact_number
                 FROM users
                 WHERE [role] = 'Guest'
                   AND (@search IS NULL
-                       OR full_name LIKE '%' + @search + '%'
+                       OR LTRIM(RTRIM(CONCAT(first_name, ' ', last_name))) LIKE '%' + @search + '%'
                        OR username LIKE '%' + @search + '%'
                        OR email LIKE '%' + @search + '%'
                        OR contact_number LIKE '%' + @search + '%')
-                ORDER BY full_name;";
+                ORDER BY first_name, last_name;";
 
             await using var conn = await _factory.CreateAndOpenAsync();
             await using var cmd = new SqlCommand(sql, conn);

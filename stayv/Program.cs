@@ -137,7 +137,7 @@ app.MapGet("/auth/google/callback", async (HttpContext ctx, IAuthService auth) =
     var destination = returnUrl ?? AuthClaims.HomeFor(user);
 
     // Redirect to complete-profile if missing contact/address
-    if (string.IsNullOrWhiteSpace(user.ContactNumber) || string.IsNullOrWhiteSpace(user.Address))
+    if (string.IsNullOrWhiteSpace(user.ContactNumber) || Stayvia.Core.Helpers.AddressHelper.IsEmpty(user.Address))
     {
         return Results.Redirect($"/account/complete-profile?returnUrl={Uri.EscapeDataString(destination)}");
     }
@@ -265,43 +265,46 @@ app.MapGet("/admin/reports/upcoming/download", async (
 
 // 4. Billing
 app.MapGet("/admin/reports/billing/download", async (
-    long? reservationId, string? format,
+    long? reservationId, long? guestId, string? period, string? format,
     ReportExportService svc, HttpContext ctx) =>
 {
     if (!IsAdmin(ctx)) return Results.Forbid();
-    long id = reservationId ?? 0;
-    if (id <= 0) return Results.BadRequest("reservationId is required.");
+    long resId = reservationId ?? 0;
+    long gId = guestId ?? 0;
+    string p = string.IsNullOrWhiteSpace(period) ? "1y" : period;
+    string slug = resId > 0 ? $"billing-{resId}" : $"billing-{(gId > 0 ? $"guest-{gId}" : "all")}-{p}";
 
     if (format == "csv")
     {
-        var bytes = await svc.BillingAsCsvAsync(id);
-        return Results.File(bytes, "text/csv", $"billing-{id}.csv");
+        var bytes = await svc.BillingAsCsvAsync(resId, gId, p);
+        return Results.File(bytes, "text/csv", $"{slug}.csv");
     }
     else
     {
-        var bytes = await svc.BillingAsPdfAsync(id);
-        return Results.File(bytes, "application/pdf", $"billing-{id}.pdf");
+        var bytes = await svc.BillingAsPdfAsync(resId, gId, p);
+        return Results.File(bytes, "application/pdf", $"{slug}.pdf");
     }
 }).RequireAuthorization();
 
 // 5. Guest history
 app.MapGet("/admin/reports/guest-history/download", async (
-    long? guestId, string? format,
+    long? guestId, string? period, string? format,
     ReportExportService svc, HttpContext ctx) =>
 {
     if (!IsAdmin(ctx)) return Results.Forbid();
     long id = guestId ?? 0;
-    if (id <= 0) return Results.BadRequest("guestId is required.");
+    string p = string.IsNullOrWhiteSpace(period) ? "1y" : period;
+    string slug = id > 0 ? $"guest-history-{id}-{p}" : $"guest-history-all-{p}";
 
     if (format == "csv")
     {
-        var bytes = await svc.GuestHistoryAsCsvAsync(id);
-        return Results.File(bytes, "text/csv", $"guest-history-{id}.csv");
+        var bytes = await svc.GuestHistoryAsCsvAsync(id, p);
+        return Results.File(bytes, "text/csv", $"{slug}.csv");
     }
     else
     {
-        var bytes = await svc.GuestHistoryAsPdfAsync(id);
-        return Results.File(bytes, "application/pdf", $"guest-history-{id}.pdf");
+        var bytes = await svc.GuestHistoryAsPdfAsync(id, p);
+        return Results.File(bytes, "application/pdf", $"{slug}.pdf");
     }
 }).RequireAuthorization();
 

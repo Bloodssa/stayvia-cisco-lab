@@ -2,6 +2,11 @@
 @using db1.Helpers
 @inject TimeProvider Clock
 
+@if (!string.IsNullOrEmpty(_toastMessage))
+{
+    <Toast Type="error" Title="Date required" Message="@_toastMessage" />
+}
+
 <aside class="booking-card-sticky panel">
     <h2 style="font-size: 18px; margin-bottom: 6px;">Book this room</h2>
     <div class="booking-steps" aria-label="Booking progress">
@@ -120,10 +125,17 @@
         }
         else
         {
-            <button type="button" class="btn-lime" style="width: 100%;" disabled title="@DisabledReason">@DisabledButtonText</button>
-            @if (QuoteResult is not null && !QuoteResult.IsAvailable)
+            @if (QuoteResult is null)
             {
-                <p class="subtext" style="margin-top: 6px; font-size: 12px; text-align: center;">@DisabledReason</p>
+                <button type="button" class="btn-lime" style="width: 100%;" @onclick="ShowNoDatesToast">Book now</button>
+            }
+            else
+            {
+                <button type="button" class="btn-lime" style="width: 100%;" disabled title="@DisabledReason">@DisabledButtonText</button>
+                @if (!QuoteResult.IsAvailable)
+                {
+                    <p class="subtext" style="margin-top: 6px; font-size: 12px; text-align: center;">@DisabledReason</p>
+                }
             }
         }
     </div>
@@ -149,7 +161,14 @@
     }
     else
     {
-        <button type="button" class="btn-lime btn-sm" disabled>@DisabledButtonText</button>
+        @if (QuoteResult is null)
+        {
+            <button type="button" class="btn-lime btn-sm" @onclick="ShowNoDatesToast">Book now</button>
+        }
+        else
+        {
+            <button type="button" class="btn-lime btn-sm" disabled>@DisabledButtonText</button>
+        }
     }
 </div>
 
@@ -174,4 +193,11 @@
     private string DisabledReason => QuoteResult is null
         ? "Choose dates first"
         : QuoteResult.UnavailableReason ?? "Unavailable for selected dates";
+
+    private string? _toastMessage;
+
+    private void ShowNoDatesToast()
+    {
+        _toastMessage = "Please select an arrival date before booking.";
+    }
 }

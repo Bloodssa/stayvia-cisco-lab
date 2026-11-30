@@ -5,9 +5,9 @@ public record HotelFacility(string IconName, string Label);
 public static class HotelInfo
 {
     public const string Name = "Stayvia";
-    public const string Tagline = "A quiet 12-room boutique hotel in Lahug, Cebu City.";
-    public const string Address = "48 Salinas Drive, Lahug, Cebu City 6000";
-    public const string Phone = "+63 32 231 8490";
+    public const string Tagline = "Contemporary comfort in the heart of Clark Freeport Zone, Pampanga.";
+    public const string Address = "Manuel A. Roxas Highway, Clark Freeport Zone, Pampanga 2023";
+    public const string Phone = "+63 45 599 8888";
     public const string Email = "desk@stayvia.ph";
     public const string CheckInTime = "2:00 PM";
     public const string CheckOutTime = "12:00 NN";
@@ -25,10 +25,10 @@ public static class HotelInfo
         if (n.Contains("bed") || n.Contains("pillow")) return "per night";
         return null;
     }
-    public const int YearOpened = 2019;
-    public const string MapUrl = "https://www.google.com/maps/search/?api=1&query=48+Salinas+Drive+Lahug+Cebu+City+6000";
+    public const int YearOpened = 2022;
+    public const string MapUrl = "https://www.google.com/maps/search/?api=1&query=Swissotel+Clark+Philippines+Clark+Freeport+Zone+Pampanga";
     public const string About =
-        "Twelve rooms across three floors, five minutes from IT Park. " +
+        "Set within Clark Freeport Zone in Pampanga, minutes from Clark International Airport. " +
         "Straightforward rates, daily housekeeping, and a front desk staffed around the clock.";
 
     public static readonly IReadOnlyList<HotelFacility> Facilities =

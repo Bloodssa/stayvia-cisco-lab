@@ -29,6 +29,10 @@
 {
     <Toast Type="error" Title="Couldn't load rooms" Message="@_loadError" />
 }
+@if (!string.IsNullOrEmpty(_dateError))
+{
+    <Toast Type="error" Title="Invalid dates" Message="@_dateError" />
+}
 
 <RoomSearchBar Action="/my/rooms"
                CheckIn="@CheckInParam"
@@ -141,6 +145,7 @@
     private GuestRoomBrowseResultDto? _data;
     private ActiveCheckInDto? _activeCheckIn;
     private string? _loadError;
+    private string? _dateError;
 
     private DateOnly Today => HotelTime.Today(Clock);
     private int GuestCount => Math.Clamp(Guests ?? 2, 1, 10);
@@ -158,6 +163,11 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (ParsedCheckIn.HasValue && ParsedCheckIn.Value < Today)
+            _dateError = "Check-in date cannot be in the past.";
+        else if (ParsedCheckIn.HasValue && ParsedCheckOut.HasValue && ParsedCheckOut.Value <= ParsedCheckIn.Value)
+            _dateError = "Check-out date must be after check-in date.";
+
         var roomsTask = PortalSvc.SearchRoomsForGuestAsync(ParsedCheckIn, ParsedCheckOut, Guests, Type, SortValue);
         var checkInTask = StaySvc.GetActiveCheckInAsync();
         await Task.WhenAll(roomsTask, checkInTask);

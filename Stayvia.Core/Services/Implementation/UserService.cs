@@ -70,6 +70,8 @@ namespace db1.Services.Implementation
 
                 return ServiceResult<UserListItem>.Ok(new UserListItem(
                     user.UserId,
+                    user.FirstName,
+                    user.LastName,
                     user.FullName,
                     user.Username,
                     user.Email,
@@ -88,17 +90,19 @@ namespace db1.Services.Implementation
             if (_currentUser.User?.Role != UserRoles.Admin)
                 return ServiceResult<long>.Fail("Only administrators can manage users.");
 
-            string fullName = request.FullName?.Trim() ?? string.Empty;
+            string firstName = request.FirstName?.Trim() ?? string.Empty;
+            string lastName = request.LastName?.Trim() ?? string.Empty;
             string username = request.Username?.Trim() ?? string.Empty;
             string email = request.Email?.Trim() ?? string.Empty;
             string contactRaw = request.ContactNumber?.Trim() ?? string.Empty;
             string contact = string.IsNullOrWhiteSpace(contactRaw) ? string.Empty : PhoneNumbers.Normalize("+63", contactRaw);
-            string addressRaw = request.Address?.Trim() ?? string.Empty;
-            string address = string.IsNullOrWhiteSpace(addressRaw) ? string.Empty : AddressHelper.Normalize(addressRaw);
+            Address? address = request.Address is not null && !AddressHelper.IsEmpty(request.Address)
+                ? AddressHelper.Normalize(request.Address)
+                : null;
             string role = request.Role?.Trim() ?? string.Empty;
             string password = request.Password ?? string.Empty;
 
-            string? validationError = ValidateCommon(fullName, username, email, role, contact, address);
+            string? validationError = ValidateCommon(firstName, lastName, username, email, role, contact, address);
             if (validationError is not null)
                 return ServiceResult<long>.Fail(validationError);
 
@@ -118,7 +122,8 @@ namespace db1.Services.Implementation
 
                 var user = new User
                 {
-                    FullName = fullName,
+                    FirstName = firstName,
+                    LastName = lastName,
                     Username = username,
                     Email = email,
                     Password = _hasher.Hash(password),
@@ -148,16 +153,18 @@ namespace db1.Services.Implementation
             if (id <= 0)
                 return ServiceResult<bool>.Fail("User not found.");
 
-            string fullName = request.FullName?.Trim() ?? string.Empty;
+            string firstName = request.FirstName?.Trim() ?? string.Empty;
+            string lastName = request.LastName?.Trim() ?? string.Empty;
             string username = request.Username?.Trim() ?? string.Empty;
             string email = request.Email?.Trim() ?? string.Empty;
             string contactRaw = request.ContactNumber?.Trim() ?? string.Empty;
             string contact = string.IsNullOrWhiteSpace(contactRaw) ? string.Empty : PhoneNumbers.Normalize("+63", contactRaw);
-            string addressRaw = request.Address?.Trim() ?? string.Empty;
-            string address = string.IsNullOrWhiteSpace(addressRaw) ? string.Empty : AddressHelper.Normalize(addressRaw);
+            Address? address = request.Address is not null && !AddressHelper.IsEmpty(request.Address)
+                ? AddressHelper.Normalize(request.Address, id)
+                : null;
             string role = request.Role?.Trim() ?? string.Empty;
 
-            string? validationError = ValidateCommon(fullName, username, email, role, contact, address);
+            string? validationError = ValidateCommon(firstName, lastName, username, email, role, contact, address);
             if (validationError is not null)
                 return ServiceResult<bool>.Fail(validationError);
 
@@ -176,7 +183,8 @@ namespace db1.Services.Implementation
                 bool updated = await _userRepo.UpdateAsync(new User
                 {
                     UserId = id,
-                    FullName = fullName,
+                    FirstName = firstName,
+                    LastName = lastName,
                     Username = username,
                     Email = email,
                     Role = role,
@@ -221,10 +229,13 @@ namespace db1.Services.Implementation
             }
         }
 
-        private static string? ValidateCommon(string fullName, string username, string email, string role, string contact, string address)
+        private static string? ValidateCommon(string firstName, string lastName, string username, string email, string role, string contact, Address? address)
         {
-            if (string.IsNullOrWhiteSpace(fullName) || fullName.Length < 2 || fullName.Length > 100)
-                return "Full name must be between 2 and 100 characters.";
+            if (string.IsNullOrWhiteSpace(firstName) || firstName.Length > 50)
+                return "First name is required (max 50 characters).";
+
+            if (string.IsNullOrWhiteSpace(lastName) || lastName.Length > 50)
+                return "Last name is required (max 50 characters).";
 
             if (string.IsNullOrWhiteSpace(username) || username.Length < 3 || username.Length > 50 || !UsernameRegex.IsMatch(username))
                 return "Username must be 3–50 characters (letters, digits, _, ., - only).";
@@ -238,8 +249,8 @@ namespace db1.Services.Implementation
             if (!string.IsNullOrEmpty(contact) && !PhoneNumbers.IsValid(contact))
                 return "Enter a valid phone number, e.g. 0917 123 4567.";
 
-            if (!string.IsNullOrEmpty(address) && !AddressHelper.IsValid(address))
-                return "Enter your full address (house no., street, barangay, city, province).";
+            if (address is not null && !AddressHelper.IsValid(address))
+                return "Enter street, city, and country.";
 
             return null;
         }

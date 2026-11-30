@@ -14,6 +14,11 @@
 
 <PageTitle>@(room is null || roomType is null ? "Room" : $"{roomType.Name} · Room {room.RoomNumber}") · @HotelInfo.Name</PageTitle>
 
+@if (!string.IsNullOrEmpty(_dateError))
+{
+    <Toast Type="error" Title="Invalid dates" Message="@_dateError" />
+}
+
 @if (room is null || roomType is null)
 {
     <EmptyState IconName="bed" Title="Room not found" Text="@(error ?? "This room does not exist.")">
@@ -117,6 +122,7 @@ else
     private IReadOnlyList<SeasonalRateListItem> _scheduledSeasons = [];
     private StayQuoteResult? _quoteResult;
     private string? error;
+    private string? _dateError;
 
     private DateOnly Today => HotelTime.Today(Clock);
     private int GuestCount => Math.Clamp(Guests ?? 2, 1, 10);
@@ -172,6 +178,11 @@ else
                 .ToList();
         }
 
+        if (ParsedCheckIn.HasValue && ParsedCheckIn.Value < Today)
+            _dateError = "Check-in date cannot be in the past.";
+        else if (ParsedCheckIn.HasValue && ParsedCheckOut.HasValue && ParsedCheckOut.Value <= ParsedCheckIn.Value)
+            _dateError = "Check-out date must be after check-in date.";
+
         if (HasValidDates)
         {
             var quoteRes = await StaySvc.QuoteAsync(RoomId, ParsedCheckIn!.Value, ParsedCheckOut!.Value, GuestCount);
@@ -185,7 +196,12 @@ else
         get
         {
             var qs = new List<string>();
-            if (HasValidDates)
+            if (ParsedCheckIn.HasValue && ParsedCheckIn.Value < Today)
+            _dateError = "Check-in date cannot be in the past.";
+        else if (ParsedCheckIn.HasValue && ParsedCheckOut.HasValue && ParsedCheckOut.Value <= ParsedCheckIn.Value)
+            _dateError = "Check-out date must be after check-in date.";
+
+        if (HasValidDates)
             {
                 qs.Add($"checkIn={Format.DateIso(ParsedCheckIn!.Value)}");
                 qs.Add($"checkOut={Format.DateIso(ParsedCheckOut!.Value)}");
@@ -200,7 +216,12 @@ else
         get
         {
             var qs = new List<string>();
-            if (HasValidDates)
+            if (ParsedCheckIn.HasValue && ParsedCheckIn.Value < Today)
+            _dateError = "Check-in date cannot be in the past.";
+        else if (ParsedCheckIn.HasValue && ParsedCheckOut.HasValue && ParsedCheckOut.Value <= ParsedCheckIn.Value)
+            _dateError = "Check-out date must be after check-in date.";
+
+        if (HasValidDates)
             {
                 qs.Add($"checkIn={Format.DateIso(ParsedCheckIn!.Value)}");
                 qs.Add($"checkOut={Format.DateIso(ParsedCheckOut!.Value)}");

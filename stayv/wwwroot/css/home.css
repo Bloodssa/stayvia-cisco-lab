@@ -502,27 +502,21 @@
     place-items: center;
 }
 
-/* Subtle CSS street lines — no external map library */
-.map-street-h {
+.map-photo-grid {
     position: absolute;
-    left: 0;
-    right: 0;
-    top: 48%;
-    height: 12px;
-    background: var(--color-background);
-    border-top: 1px solid var(--color-border);
-    border-bottom: 1px solid var(--color-border);
+    inset: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 2px;
+    background: var(--color-border);
 }
 
-.map-street-v {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 52%;
-    width: 12px;
-    background: var(--color-background);
-    border-left: 1px solid var(--color-border);
-    border-right: 1px solid var(--color-border);
+.map-photo-grid img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
 }
 
 .map-pin-badge {

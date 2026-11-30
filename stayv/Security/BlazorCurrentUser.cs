@@ -1,6 +1,7 @@
 ﻿using System.Security.Claims;
 using db1.Entities;
 using Microsoft.AspNetCore.Components.Authorization;
+using Stayvia.Core.Helpers;
 using Stayvia.Core.Security;
 
 namespace stayv.Security
@@ -24,10 +25,13 @@ namespace stayv.Security
                 if (principal?.Identity?.IsAuthenticated != true) return null;
                 if (!long.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out long id)) return null;
 
+                var (firstName, lastName) = AddressHelper.SplitFullName(principal.FindFirstValue("full_name"));
+
                 return new User
                 {
                     UserId = id,
-                    FullName = principal.FindFirstValue("full_name") ?? "",
+                    FirstName = firstName,
+                    LastName = lastName,
                     Username = principal.FindFirstValue(ClaimTypes.Name) ?? "",
                     Email = principal.FindFirstValue(ClaimTypes.Email) ?? "",
                     Role = principal.FindFirstValue(ClaimTypes.Role) ?? ""

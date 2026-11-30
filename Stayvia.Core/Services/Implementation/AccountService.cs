@@ -59,21 +59,24 @@ namespace db1.Services.Implementation
             if (current is null)
                 return ServiceResult<User>.Fail("Please log in.");
 
-            string fullName = request.FullName?.Trim() ?? "";
+            string firstName = request.FirstName?.Trim() ?? "";
+            string lastName = request.LastName?.Trim() ?? "";
             string emailInput = request.Email?.Trim().ToLowerInvariant() ?? "";
             string contactRaw = request.ContactNumber?.Trim() ?? "";
             string contact = string.IsNullOrWhiteSpace(contactRaw) ? "" : PhoneNumbers.Normalize("+63", contactRaw);
-            string addressRaw = request.Address?.Trim() ?? "";
-            string address = string.IsNullOrWhiteSpace(addressRaw) ? "" : AddressHelper.Normalize(addressRaw);
+            var address = AddressHelper.Normalize(request.Address, current.UserId);
 
-            if (fullName.Length is < 2 or > 100)
-                return ServiceResult<User>.Fail("Full name must be between 2 and 100 characters.");
+            if (firstName.Length is < 1 or > 50)
+                return ServiceResult<User>.Fail("First name must be between 1 and 50 characters.");
+
+            if (lastName.Length is < 1 or > 50)
+                return ServiceResult<User>.Fail("Last name must be between 1 and 50 characters.");
 
             if (string.IsNullOrWhiteSpace(contact) || !PhoneNumbers.IsValid(contact))
                 return ServiceResult<User>.Fail("Enter a valid phone number, e.g. 0917 123 4567.");
 
-            if (string.IsNullOrWhiteSpace(address) || !AddressHelper.IsValid(address))
-                return ServiceResult<User>.Fail("Enter your full address (house no., street, barangay, city, province).");
+            if (!AddressHelper.IsValid(address))
+                return ServiceResult<User>.Fail("Enter your street, city, and country.");
 
             try
             {
@@ -102,13 +105,14 @@ namespace db1.Services.Implementation
                     finalEmail = emailInput;
                 }
 
-                // Keep existing contact/address when form sends empty (read-only fields)
+                // Keep existing contact when form sends empty (read-only fields)
                 string finalContact = string.IsNullOrWhiteSpace(contact) ? user.ContactNumber : contact;
-                string finalAddress = string.IsNullOrWhiteSpace(address) ? user.Address : address;
+                var finalAddress = AddressHelper.IsEmpty(address) ? (user.Address ?? address) : address;
 
-                await _userRepo.UpdateProfileAsync(user.UserId, fullName, finalEmail, finalContact, finalAddress);
+                await _userRepo.UpdateProfileAsync(user.UserId, firstName, lastName, finalEmail, finalContact, finalAddress);
 
-                user.FullName = fullName;
+                user.FirstName = firstName;
+                user.LastName = lastName;
                 user.Email = finalEmail;
                 user.ContactNumber = finalContact;
                 user.Address = finalAddress;
@@ -201,18 +205,22 @@ namespace db1.Services.Implementation
             if (current is null)
                 return ServiceResult<User>.Fail("Please log in.");
 
-            string fullName = request.FullName?.Trim() ?? "";
+            string firstName = request.FirstName?.Trim() ?? "";
+            string lastName = request.LastName?.Trim() ?? "";
             string contact = PhoneNumbers.Normalize("+63", request.ContactNumber);
-            string address = AddressHelper.Normalize(request.Address);
+            var address = AddressHelper.Normalize(request.Address, current.UserId);
 
-            if (fullName.Length is < 2 or > 100)
-                return ServiceResult<User>.Fail("Full name must be between 2 and 100 characters.");
+            if (firstName.Length is < 1 or > 50)
+                return ServiceResult<User>.Fail("First name must be between 1 and 50 characters.");
+
+            if (lastName.Length is < 1 or > 50)
+                return ServiceResult<User>.Fail("Last name must be between 1 and 50 characters.");
 
             if (!PhoneNumbers.IsValid(contact))
                 return ServiceResult<User>.Fail("Enter a valid phone number, e.g. 0917 123 4567.");
 
             if (!AddressHelper.IsValid(address))
-                return ServiceResult<User>.Fail("Enter your full address (house no., street, barangay, city, province).");
+                return ServiceResult<User>.Fail("Enter your street, city, and country.");
 
             // Optional password when HasPassword = false
             if (!string.IsNullOrEmpty(request.NewPassword))
@@ -230,7 +238,7 @@ namespace db1.Services.Implementation
                 if (user is null)
                     return ServiceResult<User>.Fail("Account not found.");
 
-                await _userRepo.CompleteProfileAsync(user.UserId, fullName, contact, address);
+                await _userRepo.CompleteProfileAsync(user.UserId, firstName, lastName, contact, address);
 
                 if (!string.IsNullOrEmpty(request.NewPassword) && !user.HasPassword)
                 {
@@ -238,7 +246,8 @@ namespace db1.Services.Implementation
                     user.HasPassword = true;
                 }
 
-                user.FullName = fullName;
+                user.FirstName = firstName;
+                user.LastName = lastName;
                 user.ContactNumber = contact;
                 user.Address = address;
                 return ServiceResult<User>.Ok(user);
@@ -316,6 +325,8 @@ namespace db1.Services.Implementation
             };
             return new GuestProfileDto(
                 UserId: user.UserId,
+                FirstName: user.FirstName,
+                LastName: user.LastName,
                 FullName: user.FullName,
                 Username: user.Username,
                 Email: user.Email,

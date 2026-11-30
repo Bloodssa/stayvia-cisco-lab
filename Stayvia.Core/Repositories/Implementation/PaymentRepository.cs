@@ -124,7 +124,7 @@ namespace db1.Repositories.Implementation
                 SELECT
                     p.payment_id,
                     p.reservation_id,
-                    u.full_name,
+                    LTRIM(RTRIM(CONCAT(u.first_name, ' ', u.last_name))) AS full_name,
                     p.payment_name,
                     p.payment_method,
                     p.payment_date,
@@ -136,7 +136,7 @@ namespace db1.Repositories.Implementation
                 WHERE (@searchPattern IS NULL OR (
                        p.payment_id = @searchNumeric
                     OR r.reservation_id = @searchNumeric
-                    OR u.full_name LIKE @searchPattern ESCAPE '\'
+                    OR LTRIM(RTRIM(CONCAT(u.first_name, ' ', u.last_name))) LIKE @searchPattern ESCAPE '\'
                     OR p.payment_name LIKE @searchPattern ESCAPE '\'
                 ))
                 AND (@method IS NULL OR p.payment_method = @method)
@@ -204,7 +204,7 @@ namespace db1.Repositories.Implementation
                 WHERE (@searchPattern IS NULL OR (
                        p.payment_id = @searchNumeric
                     OR r.reservation_id = @searchNumeric
-                    OR u.full_name LIKE @searchPattern ESCAPE '\'
+                    OR LTRIM(RTRIM(CONCAT(u.first_name, ' ', u.last_name))) LIKE @searchPattern ESCAPE '\'
                     OR p.payment_name LIKE @searchPattern ESCAPE '\'
                 ))
                 AND (@fromDate IS NULL OR p.payment_date >= @fromDate)

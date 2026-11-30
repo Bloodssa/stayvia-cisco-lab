@@ -9,9 +9,9 @@
 @inject IUserService UserSvc
 @inject NavigationManager Nav
 
-<PageTitle>@(IsEdit ? $"Edit {Form.FullName}" : "Add staff") · Stayvia</PageTitle>
+<PageTitle>@(IsEdit ? $"Edit {Form.FirstName} {Form.LastName}" : "Add staff") · Stayvia</PageTitle>
 
-<PageHeader Title="@(IsEdit ? $"Edit {Form.FullName}" : "Add staff")" Subtitle="@(IsEdit ? "Update user contact details and role." : "Create a Front desk or Administrator account.")">
+<PageHeader Title="@(IsEdit ? $"Edit {Form.FirstName} {Form.LastName}" : "Add staff")" Subtitle="@(IsEdit ? "Update user contact details and role." : "Create a Front desk or Administrator account.")">
     <Actions>
         <a class="btn-outline" href="/admin/users">Back to users</a>
     </Actions>
@@ -31,33 +31,41 @@ else
             <Toast Type="error" Title="Couldn't save" Message="@_formError" />
         }
 
-        <FormSection Title="Profile" Description="Full name, login username and contact info.">
+        <FormSection Title="Profile" Description="Name, login username and contact info.">
             <div class="form-grid">
                 <div class="field">
-                    <label for="usr-name">Full name</label>
-                    <InputText id="usr-name" @bind-Value="Form.FullName" class="input" maxlength="100" placeholder="Clarissa Mendoza" />
-                    <ValidationMessage For="() => Form.FullName" class="field-error" />
+                    <label for="usr-first">First name</label>
+                    <InputText id="usr-first" @bind-Value="Form.FirstName" class="input" maxlength="50" placeholder="Clarissa" />
+                    <ValidationMessage For="() => Form.FirstName" class="field-error" />
                 </div>
                 <div class="field">
-                    <label for="usr-username">Username</label>
-                    <InputText id="usr-username" @bind-Value="Form.Username" class="input" maxlength="50" placeholder="cmendoza" />
-                    <ValidationMessage For="() => Form.Username" class="field-error" />
+                    <label for="usr-last">Last name</label>
+                    <InputText id="usr-last" @bind-Value="Form.LastName" class="input" maxlength="50" placeholder="Mendoza" />
+                    <ValidationMessage For="() => Form.LastName" class="field-error" />
                 </div>
             </div>
 
             <div class="form-grid">
                 <div class="field">
+                    <label for="usr-username">Username</label>
+                    <InputText id="usr-username" @bind-Value="Form.Username" class="input" maxlength="50" placeholder="cmendoza" />
+                    <ValidationMessage For="() => Form.Username" class="field-error" />
+                </div>
+                <div class="field">
                     <label for="usr-email">Email</label>
                     <InputText id="usr-email" @bind-Value="Form.Email" type="email" class="input" maxlength="255" placeholder="name@stayvia.ph" />
                     <ValidationMessage For="() => Form.Email" class="field-error" />
                 </div>
+            </div>
+
+            <div class="form-grid">
                 <PhoneField Id="usr-contact"
                             Required="false"
                             @bind-CountryCode="Form.CountryCode"
                             @bind-Value="Form.ContactNumber" />
             </div>
 
-            <AddressField Id="usr-address" Required="false" @bind-Value="Form.Address" />
+            <AddressField Id="usr-address" Required="false" Prefix="Form.Address" Value="Form.Address" />
         </FormSection>
 
         <FormSection Title="Access" Description="Staff role and initial credentials.">
@@ -115,7 +123,8 @@ else
             }
 
             var existing = result.Value;
-            Form.FullName = existing.FullName;
+            Form.FirstName = existing.FirstName;
+            Form.LastName = existing.LastName;
             Form.Username = existing.Username;
             Form.Email = existing.Email;
             if (PhoneNumbers.TrySplit(existing.ContactNumber, out var cc, out var nat))
@@ -128,7 +137,7 @@ else
                 Form.CountryCode = "+63";
                 Form.ContactNumber = existing.ContactNumber;
             }
-            Form.Address = existing.Address;
+            Form.Address = AddressHelper.ToInput(existing.Address);
             Form.Role = existing.Role;
         }
 
@@ -142,13 +151,16 @@ else
             : PhoneNumbers.Normalize(Form.CountryCode, Form.ContactNumber);
 
         var request = new SaveUserRequest(
-            Form.FullName,
+            Form.FirstName,
+            Form.LastName,
             Form.Username,
             Form.Email,
             Form.Role,
             normalizedPhone,
             Form.Address,
             IsEdit ? null : Form.TemporaryPassword);
+
+        var displayName = $"{Form.FirstName.Trim()} {Form.LastName.Trim()}".Trim();
 
         if (IsEdit)
         {
@@ -160,7 +172,7 @@ else
             }
 
             if (HttpContext is not null)
-                FlashMessages.Set(HttpContext, "success", $"Changes to {Form.FullName.Trim()} were saved.");
+                FlashMessages.Set(HttpContext, "success", $"Changes to {displayName} were saved.");
         }
         else
         {
@@ -172,7 +184,7 @@ else
             }
 
             if (HttpContext is not null)
-                FlashMessages.Set(HttpContext, "success", $"Staff account for {Form.FullName.Trim()} was created.");
+                FlashMessages.Set(HttpContext, "success", $"Staff account for {displayName} was created.");
         }
 
         Nav.NavigateTo("/admin/users");
@@ -180,9 +192,13 @@ else
 
     public sealed class UserFormModel
     {
-        [Required(ErrorMessage = "Full name is required.")]
-        [StringLength(100, MinimumLength = 2, ErrorMessage = "Full name must be 2–100 characters.")]
-        public string FullName { get; set; } = "";
+        [Required(ErrorMessage = "First name is required.")]
+        [StringLength(50, ErrorMessage = "First name can be up to 50 characters.")]
+        public string FirstName { get; set; } = "";
+
+        [Required(ErrorMessage = "Last name is required.")]
+        [StringLength(50, ErrorMessage = "Last name can be up to 50 characters.")]
+        public string LastName { get; set; } = "";
 
         [Required(ErrorMessage = "Username is required.")]
         [StringLength(50, MinimumLength = 3, ErrorMessage = "Username must be 3–50 characters.")]
@@ -198,8 +214,7 @@ else
         [StringLength(25)]
         public string ContactNumber { get; set; } = "";
 
-        [StringLength(255)]
-        public string Address { get; set; } = "";
+        public AddressInput Address { get; set; } = new();
 
         [Required]
         public string Role { get; set; } = UserRoles.FrontDesk;

@@ -55,13 +55,14 @@ namespace db1.Services.Implementation
         // ── Guest registration ──────────────────────────────────────────────
         public async Task<ServiceResult<User>> RegisterGuestAsync(RegisterRequest req)
         {
-            var fullName = req.FullName.Trim();
+            var firstName = req.FirstName?.Trim() ?? string.Empty;
+            var lastName = req.LastName?.Trim() ?? string.Empty;
             var username = req.Username.Trim();
             var email = req.Email.Trim().ToLowerInvariant();
             var contact = PhoneNumbers.Normalize("+63", req.ContactNumber);
             var address = AddressHelper.Normalize(req.Address);
 
-            string? error = Validate(fullName, username, email, contact, address, req.Password);
+            string? error = Validate(firstName, lastName, username, email, contact, address, req.Password);
             if (error is not null)
                 return ServiceResult<User>.Fail(error);
 
@@ -75,7 +76,8 @@ namespace db1.Services.Implementation
 
                 var user = new User
                 {
-                    FullName = fullName,
+                    FirstName = firstName,
+                    LastName = lastName,
                     Username = username,
                     Email = email,
                     ContactNumber = contact,
@@ -133,21 +135,24 @@ namespace db1.Services.Implementation
                 }
 
                 // 3) New guest account via Google — has_password = 0
-                var fullName = string.IsNullOrWhiteSpace(request.FullName) ? email : request.FullName.Trim();
-                if (fullName.Length > 100) fullName = fullName[..100];
+                var rawName = string.IsNullOrWhiteSpace(request.FullName) ? email : request.FullName.Trim();
+                var (firstName, lastName) = AddressHelper.SplitFullName(rawName);
+                if (firstName.Length > 50) firstName = firstName[..50];
+                if (lastName.Length > 50) lastName = lastName[..50];
 
                 // Sentinel password — Verify() will return false for anything not v1 format
                 const string sentinel = "!nopwd!";
                 var newUser = new User
                 {
                     GoogleId = request.GoogleId,
-                    FullName = fullName,
+                    FirstName = firstName,
+                    LastName = lastName,
                     Username = await GenerateUsernameAsync(email),
                     Email = email,
                     Password = sentinel + Guid.NewGuid().ToString("N"),  // not v1 format → Verify = false
                     Role = UserRoles.Guest,
                     ContactNumber = "",
-                    Address = "",
+                    Address = null,
                     HasPassword = false
                 };
 
@@ -178,15 +183,16 @@ namespace db1.Services.Implementation
             return candidate;
         }
 
-        private static string? Validate(string fullName, string username, string email,
-                                        string contact, string address, string password)
+        private static string? Validate(string firstName, string lastName, string username, string email,
+                                        string contact, Address address, string password)
         {
-            if (fullName.Length is 0 or > 100) return "Full name is required (max 100 characters).";
+            if (firstName.Length is 0 or > 50) return "First name is required (max 50 characters).";
+            if (lastName.Length is 0 or > 50) return "Last name is required (max 50 characters).";
             if (!UsernameRegex.IsMatch(username))
                 return "Username must be 3–50 characters: letters, numbers, dots, dashes or underscores.";
             if (!IsValidEmail(email) || email.Length > 255) return "Please enter a valid email address.";
             if (!PhoneNumbers.IsValid(contact)) return "Enter a valid phone number, e.g. 0917 123 4567.";
-            if (!AddressHelper.IsValid(address)) return "Enter your full address (house no., street, barangay, city, province).";
+            if (!AddressHelper.IsValid(address)) return "Enter your street, city, and country.";
             if (password.Length is < 8 or > 72) return "Password must be 8–72 characters.";
             return null;
         }
