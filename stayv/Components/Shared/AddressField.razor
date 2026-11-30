@@ -1,0 +1,44 @@
+@using System.Linq.Expressions
+
+<div class="field @Class">
+    <label for="@Id">@Label</label>
+    @if (ValueExpression is not null)
+    {
+        <InputTextArea id="@Id"
+                       rows="3"
+                       maxlength="255"
+                       autocomplete="street-address"
+                       class="input"
+                       placeholder="House no., street, barangay, city, province, ZIP"
+                       required="@Required"
+                       Value="@Value"
+                       ValueChanged="@ValueChanged"
+                       ValueExpression="@ValueExpression" />
+        <ValidationMessage For="@ValueExpression" class="field-error" />
+    }
+    else
+    {
+        <textarea id="@Id"
+                  name="@Name"
+                  rows="3"
+                  maxlength="255"
+                  autocomplete="street-address"
+                  class="input"
+                  placeholder="House no., street, barangay, city, province, ZIP"
+                  required="@Required">@Value</textarea>
+    }
+    <span class="field-hint">Used for your billing statement.</span>
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = "address";
+    [Parameter] public string Label { get; set; } = "Address";
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public bool Required { get; set; } = true;
+
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+}
+

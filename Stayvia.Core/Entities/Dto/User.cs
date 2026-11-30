@@ -7,7 +7,9 @@ namespace db1.Entities.Dto
         string Email,
         string Role,
         string ContactNumber,
-        string Address);
+        string Address,
+        bool HasPassword = true,
+        bool IsGoogleLinked = false);
 
     public record SaveUserRequest(
         string FullName,
@@ -18,4 +20,3 @@ namespace db1.Entities.Dto
         string Address,
         string? Password = null);
 }
-

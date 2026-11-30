@@ -89,11 +89,13 @@ app.MapPost("/auth/logout", async (HttpContext ctx) =>
     return Results.Redirect("/login");
 }).DisableAntiforgery();
 
-app.MapGet("/auth/google", () =>
+app.MapGet("/auth/google", (string? returnUrl) =>
 {
     if (!googleEnabled) return Results.Redirect("/login?error=google");
 
     var props = new AuthenticationProperties { RedirectUri = "/auth/google/callback" };
+    if (AuthClaims.IsSafeLocalUrl(returnUrl))
+        props.Items["returnUrl"] = returnUrl!;
     return Results.Challenge(props, new[] { GoogleDefaults.AuthenticationScheme });
 });
 
@@ -106,6 +108,12 @@ app.MapGet("/auth/google/callback", async (HttpContext ctx, IAuthService auth) =
     var googleId = external.Principal.FindFirstValue(ClaimTypes.NameIdentifier);
     var email = external.Principal.FindFirstValue(ClaimTypes.Email);
     var name = external.Principal.FindFirstValue(ClaimTypes.Name) ?? email;
+    string? returnUrl = null;
+    if (external.Properties?.Items.TryGetValue("returnUrl", out var rawReturn) == true
+        && AuthClaims.IsSafeLocalUrl(rawReturn))
+    {
+        returnUrl = rawReturn;
+    }
 
     await ctx.SignOutAsync("External");   // throw away the temporary cookie
 
@@ -114,14 +122,76 @@ app.MapGet("/auth/google/callback", async (HttpContext ctx, IAuthService auth) =
 
     var result = await auth.LoginWithGoogleAsync(new GoogleLoginRequest(googleId, email, name!));
     if (!result.Success)
+    {
+        // Staff email detected — special error code shown on /login
+        if (result.Error == "STAFF_EMAIL")
+            return Results.Redirect("/login?error=google-staff");
         return Results.Redirect("/login?error=google");
+    }
 
+    var user = result.Value!;
     await ctx.SignInAsync(
         CookieAuthenticationDefaults.AuthenticationScheme,
-        AuthClaims.CreatePrincipal(result.Value!));
+        AuthClaims.CreatePrincipal(user));
 
-    return Results.Redirect(AuthClaims.HomeFor(result.Value!));
+    var destination = returnUrl ?? AuthClaims.HomeFor(user);
+
+    // Redirect to complete-profile if missing contact/address
+    if (string.IsNullOrWhiteSpace(user.ContactNumber) || string.IsNullOrWhiteSpace(user.Address))
+    {
+        return Results.Redirect($"/account/complete-profile?returnUrl={Uri.EscapeDataString(destination)}");
+    }
+
+    return Results.Redirect(destination);
 });
+
+app.MapGet("/auth/google/link", (HttpContext ctx) =>
+{
+    var profileUrl = AuthClaims.ProfileUrlFor(ctx.User);
+    if (!googleEnabled)
+    {
+        FlashMessages.Set(ctx, "error", "Google sign-in isn't available right now.");
+        return Results.Redirect(profileUrl);
+    }
+
+    var props = new AuthenticationProperties { RedirectUri = "/auth/google/link/callback" };
+    return Results.Challenge(props, new[] { GoogleDefaults.AuthenticationScheme });
+}).RequireAuthorization();
+
+app.MapGet("/auth/google/link/callback", async (HttpContext ctx, IAccountService accountSvc) =>
+{
+    if (ctx.User.Identity?.IsAuthenticated != true)
+        return Results.Redirect("/login");
+
+    var profileUrl = AuthClaims.ProfileUrlFor(ctx.User);
+    var external = await ctx.AuthenticateAsync("External");
+    await ctx.SignOutAsync("External");
+
+    if (!external.Succeeded || external.Principal is null)
+    {
+        FlashMessages.Set(ctx, "error", "Google did not return your account details.");
+        return Results.Redirect(profileUrl);
+    }
+
+    var googleId = external.Principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    var email = external.Principal.FindFirstValue(ClaimTypes.Email);
+
+    if (string.IsNullOrWhiteSpace(googleId) || string.IsNullOrWhiteSpace(email))
+    {
+        FlashMessages.Set(ctx, "error", "Google did not return your account details.");
+        return Results.Redirect(profileUrl);
+    }
+
+    var result = await accountSvc.LinkGoogleAsync(new LinkGoogleRequest(googleId, email));
+    if (!result.Success)
+    {
+        FlashMessages.Set(ctx, "error", result.Error ?? "Could not connect your Google account.");
+        return Results.Redirect(profileUrl);
+    }
+
+    FlashMessages.Set(ctx, "success", "Google account connected.");
+    return Results.Redirect(profileUrl);
+}).RequireAuthorization();
 
 // ─── Report download endpoints ──────────────────────────────────────────────
 // GET endpoints — no antiforgery needed, auth enforced via RequireAuthorization.

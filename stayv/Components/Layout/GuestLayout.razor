@@ -2,7 +2,7 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Routing
 @using db1.Entities.Enums
-@using stayv.UiMock
+@using stayv.Security
 
 <div class="page-shell page-shell-bottom-nav guest-shell">
 <header class="public-topbar guest-topbar">
@@ -94,6 +94,11 @@
                 Nav.NavigateTo("/admin", replace: true);
             else if (u.IsInRole(UserRoles.FrontDesk))
                 Nav.NavigateTo("/frontdesk", replace: true);
+            else if (!AuthClaims.IsProfileComplete(u))
+            {
+                var returnUrl = Uri.EscapeDataString(Nav.Uri);
+                Nav.NavigateTo($"/account/complete-profile?returnUrl={returnUrl}", replace: true);
+            }
         }
     }
 }

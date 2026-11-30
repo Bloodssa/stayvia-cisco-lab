@@ -4,6 +4,7 @@
 @using db1.Services.Interfaces
 @using stayv.Helpers
 @inject IGuestPortalService PortalSvc
+@inject IStayService StaySvc
 @inject IRoomImageStorage ImageStorage
 @inject IWebHostEnvironment Env
 @inject NavigationManager Nav
@@ -13,9 +14,20 @@
 
 <PageHeader Title="Rooms" Subtitle="Choose dates to check live availability and seasonal rates." />
 
+@if (_activeCheckIn is not null)
+{
+    <div class="booking-checkin-banner" role="status">
+        <span>
+            You're checked in to <strong>Room @_activeCheckIn.RoomNumber</strong> until <strong>@_activeCheckIn.CheckOutDate.ToString("MMM d")</strong>.
+            New bookings are available after check-out.
+        </span>
+        <a class="btn-outline btn-sm" href="/my/bookings/@_activeCheckIn.ReservationId">View your stay</a>
+    </div>
+}
+
 @if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert" role="alert">@_loadError</div>
+    <Toast Type="error" Title="Couldn't load rooms" Message="@_loadError" />
 }
 
 <RoomSearchBar Action="/my/rooms"
@@ -112,7 +124,8 @@
                                 SeasonName="@item.Quote?.SeasonName"
                                 Status="@(r.Status == "Vacant" ? "Available" : r.Status)"
                                 PrimaryImageUrl="@primaryUrl"
-                                PhotoCount="@item.Images.Count" />
+                                PhotoCount="@item.Images.Count"
+                                Description="@r.RoomTypeDescription" />
             }
         </div>
     }
@@ -126,6 +139,7 @@
     [SupplyParameterFromQuery(Name = "sort")] public string? Sort { get; set; }
 
     private GuestRoomBrowseResultDto? _data;
+    private ActiveCheckInDto? _activeCheckIn;
     private string? _loadError;
 
     private DateOnly Today => HotelTime.Today(Clock);
@@ -144,13 +158,19 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var res = await PortalSvc.SearchRoomsForGuestAsync(ParsedCheckIn, ParsedCheckOut, Guests, Type, SortValue);
-        if (!res.Success)
+        var roomsTask = PortalSvc.SearchRoomsForGuestAsync(ParsedCheckIn, ParsedCheckOut, Guests, Type, SortValue);
+        var checkInTask = StaySvc.GetActiveCheckInAsync();
+        await Task.WhenAll(roomsTask, checkInTask);
+
+        if (checkInTask.Result.Success)
+            _activeCheckIn = checkInTask.Result.Value;
+
+        if (!roomsTask.Result.Success)
         {
-            _loadError = res.Error;
+            _loadError = roomsTask.Result.Error;
             return;
         }
-        _data = res.Value;
+        _data = roomsTask.Result.Value;
     }
 
     private string BuildDetailUrl(long roomId)

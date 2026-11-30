@@ -23,7 +23,7 @@
 
 @if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert" role="alert">@_loadError</div>
+    <Toast Type="error" Title="Couldn't load stay" Message="@_loadError" />
 }
 else if (_overview is not null)
 {
@@ -147,7 +147,7 @@ else if (_overview is not null)
                                          Meta="@($"Up to {rt.MaxOccupancy} guest(s) · {HotelInfo.BedSummary(rt.Name)}")"
                                          PricePerNight="@lowest"
                                          ImageUrl="@photo"
-                                         Amenities="@HotelInfo.RoomAmenities(rt.Name)" />
+                                         Description="@rt.Description" />
                     }
                 </div>
             </div>

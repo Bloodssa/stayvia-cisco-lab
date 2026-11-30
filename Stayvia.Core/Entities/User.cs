@@ -15,5 +15,7 @@ namespace db1.Entities
         public string Role { get; set; } = "Guest"; // Guest, FrontDesk, Admin
         public string ContactNumber { get; set; } = string.Empty;
         public string Address { get; set; } = string.Empty;
+        // has_password = 0 when account was created by Google sign-in with no real password yet
+        public bool HasPassword { get; set; } = true;
     }
 }

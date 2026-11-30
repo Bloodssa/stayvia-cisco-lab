@@ -4,6 +4,7 @@
 @using db1.Entities.Dto
 @using db1.Entities.Enums
 @using db1.Services.Interfaces
+@using Stayvia.Core.Helpers
 @using stayv.Security
 @inject IUserService UserSvc
 @inject NavigationManager Nav
@@ -18,7 +19,7 @@
 
 @if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert" role="alert">@_loadError</div>
+    <Toast Type="error" Title="Couldn't load user" Message="@_loadError" />
 }
 else
 {
@@ -27,7 +28,7 @@ else
 
         @if (!string.IsNullOrEmpty(_formError))
         {
-            <div class="alert" role="alert" style="margin-bottom: 16px;">@_formError</div>
+            <Toast Type="error" Title="Couldn't save" Message="@_formError" />
         }
 
         <FormSection Title="Profile" Description="Full name, login username and contact info.">
@@ -50,18 +51,13 @@ else
                     <InputText id="usr-email" @bind-Value="Form.Email" type="email" class="input" maxlength="255" placeholder="name@stayvia.ph" />
                     <ValidationMessage For="() => Form.Email" class="field-error" />
                 </div>
-                <div class="field">
-                    <label for="usr-contact">Contact number</label>
-                    <InputText id="usr-contact" @bind-Value="Form.ContactNumber" class="input" maxlength="25" placeholder="0917-555-0100" />
-                    <ValidationMessage For="() => Form.ContactNumber" class="field-error" />
-                </div>
+                <PhoneField Id="usr-contact"
+                            Required="false"
+                            @bind-CountryCode="Form.CountryCode"
+                            @bind-Value="Form.ContactNumber" />
             </div>
 
-            <div class="field">
-                <label for="usr-address">Address</label>
-                <InputText id="usr-address" @bind-Value="Form.Address" class="input" maxlength="255" placeholder="Makati City, Metro Manila" />
-                <ValidationMessage For="() => Form.Address" class="field-error" />
-            </div>
+            <AddressField Id="usr-address" Required="false" @bind-Value="Form.Address" />
         </FormSection>
 
         <FormSection Title="Access" Description="Staff role and initial credentials.">
@@ -122,7 +118,16 @@ else
             Form.FullName = existing.FullName;
             Form.Username = existing.Username;
             Form.Email = existing.Email;
-            Form.ContactNumber = existing.ContactNumber;
+            if (PhoneNumbers.TrySplit(existing.ContactNumber, out var cc, out var nat))
+            {
+                Form.CountryCode = cc;
+                Form.ContactNumber = nat;
+            }
+            else
+            {
+                Form.CountryCode = "+63";
+                Form.ContactNumber = existing.ContactNumber;
+            }
             Form.Address = existing.Address;
             Form.Role = existing.Role;
         }
@@ -132,12 +137,16 @@ else
 
     private async Task HandleSubmit()
     {
+        string normalizedPhone = string.IsNullOrWhiteSpace(Form.ContactNumber)
+            ? ""
+            : PhoneNumbers.Normalize(Form.CountryCode, Form.ContactNumber);
+
         var request = new SaveUserRequest(
             Form.FullName,
             Form.Username,
             Form.Email,
             Form.Role,
-            Form.ContactNumber,
+            normalizedPhone,
             Form.Address,
             IsEdit ? null : Form.TemporaryPassword);
 
@@ -183,6 +192,8 @@ else
         [EmailAddress(ErrorMessage = "Enter a valid email address.")]
         [StringLength(255)]
         public string Email { get; set; } = "";
+
+        public string CountryCode { get; set; } = "+63";
 
         [StringLength(25)]
         public string ContactNumber { get; set; } = "";

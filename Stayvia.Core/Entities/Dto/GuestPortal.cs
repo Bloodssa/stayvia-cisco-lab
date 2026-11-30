@@ -137,7 +137,9 @@ namespace db1.Entities.Dto
         string ContactNumber,
         string Address,
         string SignInMethod,
-        bool IsGoogleLinked);
+        bool IsGoogleLinked,
+        bool HasPassword,
+        string Role);
 
     public record UpdateProfileRequest(
         string FullName,
@@ -149,5 +151,25 @@ namespace db1.Entities.Dto
         string CurrentPassword,
         string NewPassword,
         string ConfirmPassword);
+
+    public record SetPasswordRequest(
+        string NewPassword,
+        string ConfirmPassword);
+
+    public record CompleteProfileRequest(
+        string FullName,
+        string ContactNumber,
+        string Address,
+        string? NewPassword = null,
+        string? ConfirmPassword = null);
+
+    public record LinkGoogleRequest(
+        string GoogleId,
+        string GoogleEmail);
+
+    public record ActiveCheckInDto(
+        long ReservationId,
+        string RoomNumber,
+        DateOnly CheckOutDate);
 }
 

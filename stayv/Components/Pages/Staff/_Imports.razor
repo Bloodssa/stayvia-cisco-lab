@@ -1,0 +1,5 @@
+@layout StaffLayout
+@using Microsoft.AspNetCore.Authorization
+@using db1.Entities.Enums
+@attribute [Authorize(Roles = UserRoles.Admin + "," + UserRoles.FrontDesk)]
+

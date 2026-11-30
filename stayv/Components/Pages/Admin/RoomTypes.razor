@@ -1,6 +1,7 @@
 @page "/admin/room-types"
 @using System.ComponentModel.DataAnnotations
 @using db1.Entities.Dto
+@using db1.Helpers
 @using db1.Services.Interfaces
 @using stayv.Security
 @inject IRoomTypeService RoomTypeSvc
@@ -19,7 +20,7 @@
 
 @if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert" role="alert">@_loadError</div>
+    <Toast Type="error" Title="Couldn't load room types" Message="@_loadError" />
 }
 else if (_items.Count == 0)
 {
@@ -51,8 +52,15 @@ else
             <tbody>
                 @foreach (var rt in _items)
                 {
+                    var intro = RoomDescriptionFormatter.Parse(rt.RoomTypeDescription).Intro;
                     <tr>
-                        <td><strong>@rt.Name</strong></td>
+                        <td>
+                            <strong>@rt.Name</strong>
+                            @if (!string.IsNullOrWhiteSpace(intro))
+                            {
+                                <span class="table-sub" style="max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@intro</span>
+                            }
+                        </td>
                         <td class="num">@Format.Money(rt.BaseWeekDayRate)</td>
                         <td class="num">@Format.Money(rt.BaseWeekEndRate)</td>
                         <td class="num">@rt.MaxOccupancy guest(s)</td>
@@ -83,7 +91,7 @@ else
         <ChildContent>
             @if (!string.IsNullOrEmpty(_modalError))
             {
-                <div class="alert" role="alert">@_modalError</div>
+                <Toast Type="error" Title="Couldn't save" Message="@_modalError" />
             }
 
             <EditForm id="room-type-form"
@@ -137,6 +145,50 @@ else
                     </div>
                 </div>
                 <p class="modal-hint">Weekend nights are Friday and Saturday.</p>
+
+                <div class="field" style="margin-top: 14px;">
+                    <label for="rt-description">Description</label>
+                    <InputTextArea id="rt-description"
+                                   @bind-Value="Form.Description"
+                                   class="input"
+                                   rows="6"
+                                   maxlength="1000"
+                                   placeholder="@DescriptionPlaceholder" />
+                    <ValidationMessage For="() => Form.Description" class="field-error" />
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 4px;">
+                        <span class="field-hint">First line is the short summary. Put each feature on its own line — it will show as a bullet list.</span>
+                        <span id="desc-counter" class="subtext" style="font-size: 12px; white-space: nowrap;">@((Form.Description ?? "").Length) / 1000</span>
+                    </div>
+                </div>
+
+                @{
+                    var previewParsed = RoomDescriptionFormatter.Parse(Form.Description);
+                }
+                <div class="desc-preview-box">
+                    <span class="desc-preview-label">Preview</span>
+                    <div id="desc-preview">
+                        @if (previewParsed.Intro is null && previewParsed.Points.Count == 0)
+                        {
+                            <p class="subtext" style="font-size: 13px;">Add a summary line and features above to preview how guests will see it.</p>
+                        }
+                        else
+                        {
+                            @if (!string.IsNullOrWhiteSpace(previewParsed.Intro))
+                            {
+                                <p class="desc-preview-intro">@previewParsed.Intro</p>
+                            }
+                            @if (previewParsed.Points.Count > 0)
+                            {
+                                <ul class="desc-preview-list">
+                                    @foreach (var pt in previewParsed.Points)
+                                    {
+                                        <li>✓ @pt</li>
+                                    }
+                                </ul>
+                            }
+                        }
+                    </div>
+                </div>
             </EditForm>
         </ChildContent>
         <Footer>
@@ -249,6 +301,7 @@ else if (Modal == "delete" && Id.HasValue)
             Form.BaseWeekDayRate = rt.BaseWeekDayRate;
             Form.BaseWeekEndRate = rt.BaseWeekEndRate;
             Form.MaxOccupancy = rt.MaxOccupancy;
+            Form.Description = rt.Description;
         }
     }
 
@@ -260,7 +313,8 @@ else if (Modal == "delete" && Id.HasValue)
             Form.Name,
             Form.BaseWeekDayRate,
             Form.BaseWeekEndRate,
-            Form.MaxOccupancy);
+            Form.MaxOccupancy,
+            Form.Description);
 
         if (isEdit)
         {
@@ -309,6 +363,9 @@ else if (Modal == "delete" && Id.HasValue)
         Nav.NavigateTo("/admin/room-types");
     }
 
+    private const string DescriptionPlaceholder =
+        "Extra space and natural light, ideal for weekend stays.\nQueen bed with pillow-top mattress\nPrivate balcony overlooking Lahug\n43-inch Smart TV and coffee station";
+
     public sealed class RoomTypeFormModel
     {
         public long EditId { get; set; }
@@ -325,6 +382,9 @@ else if (Modal == "delete" && Id.HasValue)
 
         [Range(1, 10, ErrorMessage = "Max occupancy must be between 1 and 10.")]
         public int MaxOccupancy { get; set; } = 2;
+
+        [StringLength(1000, ErrorMessage = "Description can be up to 1,000 characters.")]
+        public string? Description { get; set; }
     }
 
     public sealed class DeleteFormModel

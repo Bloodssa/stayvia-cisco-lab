@@ -31,7 +31,8 @@ namespace db1.Repositories.Implementation
                     rt.max_occupancy,
                     img.image_path AS primary_image_path,
                     (SELECT COUNT(*) FROM room_images ri2 WHERE ri2.room_id = r.room_id) AS image_count,
-                    (SELECT COUNT(*) FROM reservations res WHERE res.room_id = r.room_id) AS reservation_count
+                    (SELECT COUNT(*) FROM reservations res WHERE res.room_id = r.room_id) AS reservation_count,
+                    rt.[description] AS room_type_description
                 FROM rooms r
                 INNER JOIN room_types rt ON rt.room_type_id = r.room_type_id
                 OUTER APPLY (
@@ -285,8 +286,9 @@ namespace db1.Repositories.Implementation
             BaseWeekEndRate:  r.GetDecimal(7),
             MaxOccupancy:     r.GetByte(8),
             PrimaryImagePath: r.IsDBNull(9) ? null : r.GetString(9),
-            ImageCount:       r.GetInt32(10),
-            ReservationCount: r.GetInt32(11)
+            ImageCount:          r.GetInt32(10),
+            ReservationCount:    r.GetInt32(11),
+            RoomTypeDescription: r.IsDBNull(12) ? null : r.GetString(12)
         );
 
         private static Room MapRoom(SqlDataReader r) => new()

@@ -1,0 +1,327 @@
+@* Shared account settings panel — used by /my/profile (Guest) and /staff/profile (Admin, FrontDesk) *@
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Services.Interfaces
+@using Stayvia.Core.Helpers
+@using stayv.Security
+@inject IAccountService AccountSvc
+@inject NavigationManager Nav
+
+@if (!string.IsNullOrEmpty(_loadError))
+{
+    <Toast Type="error" Title="Couldn't load profile" Message="@_loadError" />
+}
+else if (_profile is not null)
+{
+    <div class="stack-lg">
+
+        @* ── Personal details ───────────────────────────────────────── *@
+        <section class="panel">
+            @if (!string.IsNullOrEmpty(_profileMsg))
+            {
+                <Toast Type="@(_profileOk ? "success" : "error")" Title="@(_profileOk ? "Saved" : "Couldn't save profile")" Message="@_profileMsg" />
+            }
+
+            <FormSection Title="Personal details" Description="Used for booking confirmations and front desk contact.">
+                <form method="post" @formname="account-profile-form" @onsubmit="HandleSaveProfile">
+                    <AntiforgeryToken />
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="prof-name">Full name</label>
+                            <input id="prof-name" name="ProfileForm.FullName" type="text" class="input"
+                                   maxlength="100" required value="@ProfileForm.FullName" />
+                        </div>
+                        <div class="field">
+                            <label for="prof-username">Username</label>
+                            <input id="prof-username" type="text" class="input" value="@_profile.Username" readonly disabled />
+                        </div>
+                        <div class="field">
+                            <label for="prof-email">Email</label>
+                            @if (_profile.IsGoogleLinked)
+                            {
+                                <input id="prof-email" type="email" class="input" value="@_profile.Email" readonly disabled />
+                                <input type="hidden" name="ProfileForm.Email" value="@_profile.Email" />
+                                <span class="subtext" style="font-size:12px;">Your email is managed by Google sign-in.</span>
+                            }
+                            else
+                            {
+                                <input id="prof-email" name="ProfileForm.Email" type="email" class="input"
+                                       maxlength="255" required value="@ProfileForm.Email" />
+                            }
+                        </div>
+                        <PhoneField Id="prof-contact"
+                                    CountryCodeName="ProfileForm.CountryCode"
+                                    NationalName="ProfileForm.ContactNumber"
+                                    CountryCode="@ProfileForm.CountryCode"
+                                    Value="@ProfileForm.ContactNumber" />
+                    </div>
+                    <div style="margin-top:12px;">
+                        <AddressField Id="prof-address" Name="ProfileForm.Address" Value="@ProfileForm.Address" />
+                    </div>
+                    <div style="margin-top:16px; display:flex; align-items:center; gap:12px;">
+                        <button type="submit" class="btn-lime">Save changes</button>
+                        @if (_profile.Role != UserRoles.Guest)
+                        {
+                            <StatusBadge Status="@RoleLabel(_profile.Role)" />
+                        }
+                    </div>
+                </form>
+            </FormSection>
+        </section>
+
+        @* ── Password ────────────────────────────────────────────────── *@
+        <section class="panel">
+            @if (!string.IsNullOrEmpty(_passwordMsg))
+            {
+                <Toast Type="@(_passwordOk ? "success" : "error")" Title="@(_passwordOk ? "Password updated" : "Couldn't update password")" Message="@_passwordMsg" />
+            }
+
+            @if (_profile.HasPassword)
+            {
+                <FormSection Title="Password" Description="Change your sign-in password.">
+                    <form method="post" @formname="account-password-form" @onsubmit="HandleChangePassword">
+                        <AntiforgeryToken />
+                        <div class="form-grid">
+                            <div class="field">
+                                <label for="pwd-current">Current password</label>
+                                <input id="pwd-current" name="PasswordForm.CurrentPassword" type="password" class="input"
+                                       autocomplete="current-password" required />
+                            </div>
+                            <div></div>
+                            <div class="field">
+                                <label for="pwd-new">New password</label>
+                                <input id="pwd-new" name="PasswordForm.NewPassword" type="password" class="input"
+                                       autocomplete="new-password" required />
+                            </div>
+                            <div class="field">
+                                <label for="pwd-confirm">Confirm new password</label>
+                                <input id="pwd-confirm" name="PasswordForm.ConfirmPassword" type="password" class="input"
+                                       autocomplete="new-password" required />
+                            </div>
+                        </div>
+                        <div style="margin-top:16px;">
+                            <button type="submit" class="btn-lime">Change password</button>
+                        </div>
+                    </form>
+                </FormSection>
+            }
+            else
+            {
+                <FormSection Title="Set a password" Description="You currently sign in with Google only. Add a password to also log in with your email.">
+                    <form method="post" @formname="account-setpwd-form" @onsubmit="HandleSetPassword">
+                        <AntiforgeryToken />
+                        <div class="form-grid">
+                            <div class="field">
+                                <label for="spwd-new">New password</label>
+                                <input id="spwd-new" name="SetPwdForm.NewPassword" type="password" class="input"
+                                       autocomplete="new-password" required placeholder="At least 8 characters" />
+                            </div>
+                            <div class="field">
+                                <label for="spwd-confirm">Confirm password</label>
+                                <input id="spwd-confirm" name="SetPwdForm.ConfirmPassword" type="password" class="input"
+                                       autocomplete="new-password" required />
+                            </div>
+                        </div>
+                        <div style="margin-top:16px;">
+                            <button type="submit" class="btn-lime">Set password</button>
+                        </div>
+                    </form>
+                </FormSection>
+            }
+        </section>
+
+        @* ── Sign-in methods ─────────────────────────────────────────── *@
+        <section class="panel">
+            @if (!string.IsNullOrEmpty(_googleMsg))
+            {
+                <Toast Type="@(_googleOk ? "success" : "error")" Title="@(_googleOk ? "Updated" : "Couldn't update Google link")" Message="@_googleMsg" />
+            }
+
+            <FormSection Title="Sign-in methods" Description="Manage how you sign in to Stayvia.">
+                <div class="summary-rows">
+
+                    @* Password row *@
+                    <div class="summary-row">
+                        <span>Password</span>
+                        <span class="subtext">@(_profile.HasPassword ? "Set" : "Not set")</span>
+                    </div>
+
+                    @* Google row *@
+                    <div class="summary-row">
+                        <span>Google</span>
+                        @if (!_googleConfigured)
+                        {
+                            <span class="subtext">Google sign-in isn't available right now.</span>
+                        }
+                        else if (_profile.IsGoogleLinked)
+                        {
+                            <div style="display:flex; gap:12px; align-items:center;">
+                                <span class="subtext">Connected</span>
+                                <form method="post" @formname="account-unlink-form" @onsubmit="HandleUnlinkGoogle">
+                                    <AntiforgeryToken />
+                                    <button type="submit" class="btn-outline btn-sm"
+                                            disabled="@(!_profile.HasPassword)"
+                                            title="@(!_profile.HasPassword ? "Set a password first so you don't get locked out." : "")">
+                                        Disconnect
+                                    </button>
+                                </form>
+                            </div>
+                        }
+                        else
+                        {
+                            <a class="btn-outline btn-sm" href="/auth/google/link">Connect Google</a>
+                        }
+                    </div>
+
+                    @if (_profile.Role != UserRoles.Guest)
+                    {
+                        <p class="subtext" style="margin-top:8px; font-size:13px;">
+                            Connect Google to sign in to the staff dashboard with your Google account.
+                        </p>
+                    }
+                </div>
+            </FormSection>
+        </section>
+
+    </div>
+}
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    [Parameter] public bool GoogleConfigured { get; set; }
+
+    [SupplyParameterFromForm(FormName = "account-profile-form")] public ProfileFormModel ProfileForm { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "account-password-form")] public PasswordFormModel PasswordForm { get; set; } = new();
+    [SupplyParameterFromForm(FormName = "account-setpwd-form")] public SetPwdFormModel SetPwdForm { get; set; } = new();
+
+    private GuestProfileDto? _profile;
+    private string? _loadError;
+    private string? _profileMsg;
+    private bool _profileOk;
+    private string? _passwordMsg;
+    private bool _passwordOk;
+    private string? _googleMsg;
+    private bool _googleOk;
+    private bool _googleConfigured;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _googleConfigured = GoogleConfigured;
+
+        var result = await AccountSvc.GetProfileAsync();
+        if (!result.Success) { _loadError = result.Error; return; }
+
+        _profile = result.Value;
+        if (!string.IsNullOrWhiteSpace(ProfileForm.FullName)) return; // POST – keep form values
+
+        ProfileForm.FullName = _profile!.FullName;
+        ProfileForm.Email = _profile.Email;
+        if (PhoneNumbers.TrySplit(_profile.ContactNumber, out var cc, out var nat))
+        {
+            ProfileForm.CountryCode = cc;
+            ProfileForm.ContactNumber = nat;
+        }
+        else
+        {
+            ProfileForm.CountryCode = "+63";
+            ProfileForm.ContactNumber = _profile.ContactNumber;
+        }
+        ProfileForm.Address = _profile.Address;
+    }
+
+    private async Task HandleSaveProfile()
+    {
+        var result = await AccountSvc.UpdateProfileAsync(new UpdateProfileRequest(
+            ProfileForm.FullName ?? "",
+            ProfileForm.Email ?? "",
+            PhoneNumbers.Normalize(ProfileForm.CountryCode, ProfileForm.ContactNumber),
+            ProfileForm.Address ?? ""));
+
+        if (!result.Success)
+        {
+            _profileMsg = result.Error;
+            _profileOk = false;
+            await ReloadProfile();
+            return;
+        }
+
+        // Re-issue cookie to reflect name changes in topbar
+        if (HttpContext is not null)
+            await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
+                AuthClaims.CreatePrincipal(result.Value!));
+
+        _profileMsg = "Profile updated.";
+        _profileOk = true;
+        await ReloadProfile();
+    }
+
+    private async Task HandleChangePassword()
+    {
+        var result = await AccountSvc.ChangePasswordAsync(new ChangePasswordRequest(
+            PasswordForm.CurrentPassword ?? "",
+            PasswordForm.NewPassword ?? "",
+            PasswordForm.ConfirmPassword ?? ""));
+
+        _passwordMsg = result.Success ? "Password changed." : result.Error;
+        _passwordOk = result.Success;
+        PasswordForm = new();
+    }
+
+    private async Task HandleSetPassword()
+    {
+        var result = await AccountSvc.SetPasswordAsync(new SetPasswordRequest(
+            SetPwdForm.NewPassword ?? "",
+            SetPwdForm.ConfirmPassword ?? ""));
+
+        _passwordMsg = result.Success ? "Password set. You can now also log in with your username or email." : result.Error;
+        _passwordOk = result.Success;
+        SetPwdForm = new();
+        if (result.Success) await ReloadProfile();
+    }
+
+    private async Task HandleUnlinkGoogle()
+    {
+        var result = await AccountSvc.UnlinkGoogleAsync();
+        _googleMsg = result.Success ? "Google account disconnected." : result.Error;
+        _googleOk = result.Success;
+        if (result.Success) await ReloadProfile();
+    }
+
+    private async Task ReloadProfile()
+    {
+        var r = await AccountSvc.GetProfileAsync();
+        if (r.Success) _profile = r.Value;
+    }
+
+    private static string RoleLabel(string role) => role switch
+    {
+        UserRoles.FrontDesk => "Front desk",
+        _ => role
+    };
+
+    public sealed class ProfileFormModel
+    {
+        public string? FullName { get; set; }
+        public string? Email { get; set; }
+        public string? CountryCode { get; set; } = "+63";
+        public string? ContactNumber { get; set; }
+        public string? Address { get; set; }
+    }
+
+    public sealed class PasswordFormModel
+    {
+        public string? CurrentPassword { get; set; }
+        public string? NewPassword { get; set; }
+        public string? ConfirmPassword { get; set; }
+    }
+
+    public sealed class SetPwdFormModel
+    {
+        public string? NewPassword { get; set; }
+        public string? ConfirmPassword { get; set; }
+    }
+}
+

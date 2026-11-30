@@ -23,6 +23,7 @@ namespace db1.Services.Interfaces
         Task<ServiceResult<IReadOnlyList<RoomTypeRevenueItem>>> GetRevenueByRoomTypeAsync(DateOnly? from, DateOnly? to);
 
         Task<ServiceResult<StayQuoteResult>> QuoteAsync(long roomId, DateOnly checkIn, DateOnly checkOut, int numGuests, IReadOnlyList<(long ServiceId, int Quantity)>? addOns = null, long? excludeReservationId = null);
+        Task<ServiceResult<ActiveCheckInDto?>> GetActiveCheckInAsync(long? userId = null);
         Task<ServiceResult<long>> RequestAsync(GuestReservationRequest request);
         Task<ServiceResult<long>> CreateWalkInAsync(StaffReservationRequest request);
         Task<ServiceResult<bool>> ConfirmAsync(long reservationId);

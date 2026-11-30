@@ -31,14 +31,24 @@ namespace db1.Helpers
 
         public bool Verify(string password, string storedHash)
         {
-            var parts = storedHash.Split('.');
-            if (parts.Length != 4 || parts[0] != "v1" || !int.TryParse(parts[1], out var iterations))
+            if (string.IsNullOrWhiteSpace(storedHash) || string.IsNullOrEmpty(password))
                 return false;
 
-            var salt = Convert.FromBase64String(parts[2]);
-            var expected = Convert.FromBase64String(parts[3]);
-            var actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, expected.Length);
-            return CryptographicOperations.FixedTimeEquals(actual, expected);
+            var parts = storedHash.Split('.');
+            if (parts.Length != 4 || parts[0] != "v1" || !int.TryParse(parts[1], out var iterations) || iterations <= 0)
+                return false;
+
+            try
+            {
+                var salt = Convert.FromBase64String(parts[2]);
+                var expected = Convert.FromBase64String(parts[3]);
+                var actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, expected.Length);
+                return CryptographicOperations.FixedTimeEquals(actual, expected);
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
         }
     }
 }

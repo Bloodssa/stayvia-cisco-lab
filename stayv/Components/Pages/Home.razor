@@ -131,7 +131,7 @@
                              PricePerNight="@lowest"
                              ImageUrl="@photo"
                              Tag="@tag"
-                             Amenities="@HotelInfo.RoomAmenities(rt.Name)" />
+                             Description="@rt.Description" />
         }
     </div>
 </section>
@@ -234,7 +234,8 @@
                               Facts="@($"Up to {item.RoomType.MaxOccupancy} guest(s) · {HotelInfo.BedSummary(item.RoomType.Name)} · Floor {item.Room.FloorNumber}")"
                               CurrentPrice="@item.CurrentRate"
                               OriginalPrice="@item.OriginalRate"
-                              ImageUrl="@GetRoomPhoto(item.Room)" />
+                              ImageUrl="@GetRoomPhoto(item.Room)"
+                              Description="@item.RoomType.Description" />
             }
         </div>
 

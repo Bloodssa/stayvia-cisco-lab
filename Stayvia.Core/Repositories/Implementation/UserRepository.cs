@@ -20,15 +20,15 @@ namespace db1.Repositories.Implementation
             => _factory = factory;
 
         private const string SelectCols =
-            "user_id, full_name, username, email, [password], [role], contact_number, [address], google_id";
+            "user_id, full_name, username, email, [password], [role], contact_number, [address], google_id, has_password";
 
         public async Task<long> CreateAsync(User user)
         {
             await using var conn = await _factory.CreateAndOpenAsync();
             const string sql = @"
-                INSERT INTO users (full_name, username, email, [password], [role], contact_number, [address], google_id)
+                INSERT INTO users (full_name, username, email, [password], [role], contact_number, [address], google_id, has_password)
                 OUTPUT INSERTED.user_id
-                VALUES (@fullName, @username, @email, @password, @role, @contact, @address, @googleId);";
+                VALUES (@fullName, @username, @email, @password, @role, @contact, @address, @googleId, @hasPassword);";
 
             await using var cmd = new SqlCommand(sql, conn);
 
@@ -40,6 +40,7 @@ namespace db1.Repositories.Implementation
             cmd.Parameters.Add("@contact", SqlDbType.VarChar, 25).Value = user.ContactNumber;
             cmd.Parameters.Add("@address", SqlDbType.NVarChar, 255).Value = user.Address;
             cmd.Parameters.Add("@googleId", SqlDbType.NVarChar, 100).Value = (object?)user.GoogleId ?? DBNull.Value;
+            cmd.Parameters.Add("@hasPassword", SqlDbType.Bit).Value = user.HasPassword;
 
             return Convert.ToInt64(await cmd.ExecuteScalarAsync());
         }
@@ -124,7 +125,7 @@ namespace db1.Repositories.Implementation
         public async Task<IReadOnlyList<UserListItem>> GetAllAsync(bool excludeAdmin)
         {
             const string sql = @"
-                SELECT user_id, full_name, username, email, [role], contact_number, [address]
+                SELECT user_id, full_name, username, email, [role], contact_number, [address], has_password, google_id
                 FROM users
                 WHERE (@excludeAdmin = 0 OR [role] <> 'Admin')
                 ORDER BY full_name ASC;";
@@ -144,7 +145,9 @@ namespace db1.Repositories.Implementation
                     Email: reader.GetString(3),
                     Role: reader.GetString(4),
                     ContactNumber: reader.GetString(5),
-                    Address: reader.GetString(6)));
+                    Address: reader.GetString(6),
+                    HasPassword: !reader.IsDBNull(7) && reader.GetBoolean(7),
+                    IsGoogleLinked: !reader.IsDBNull(8)));
             }
             return list;
         }
@@ -207,6 +210,71 @@ namespace db1.Repositories.Implementation
             return await cmd.ExecuteNonQueryAsync() > 0;
         }
 
+        public async Task<bool> SetPasswordAsync(long userId, string hashedPassword)
+        {
+            const string sql = "UPDATE users SET [password] = @password, has_password = 1 WHERE user_id = @id;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@id", SqlDbType.BigInt).Value = userId;
+            cmd.Parameters.Add("@password", SqlDbType.VarChar, 100).Value = hashedPassword;
+
+            return await cmd.ExecuteNonQueryAsync() > 0;
+        }
+
+        public async Task SetGoogleIdAsync(long userId, string googleId)
+        {
+            const string sql = "UPDATE users SET google_id = @g WHERE user_id = @id;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@g", SqlDbType.NVarChar, 100).Value = googleId;
+            cmd.Parameters.Add("@id", SqlDbType.BigInt).Value = userId;
+
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task ClearGoogleIdAsync(long userId)
+        {
+            const string sql = "UPDATE users SET google_id = NULL WHERE user_id = @id;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@id", SqlDbType.BigInt).Value = userId;
+
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task<bool> CompleteProfileAsync(long userId, string fullName, string contactNumber, string address)
+        {
+            const string sql = @"
+                UPDATE users
+                SET full_name      = @fullName,
+                    contact_number = @contact,
+                    [address]      = @address
+                WHERE user_id = @id;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@id", SqlDbType.BigInt).Value = userId;
+            cmd.Parameters.Add("@fullName", SqlDbType.NVarChar, 100).Value = fullName;
+            cmd.Parameters.Add("@contact", SqlDbType.VarChar, 25).Value = contactNumber;
+            cmd.Parameters.Add("@address", SqlDbType.NVarChar, 255).Value = address;
+
+            return await cmd.ExecuteNonQueryAsync() > 0;
+        }
+
+        public async Task<bool> RemoveGoogleLinkAsync(long userId)
+        {
+            const string sql = "UPDATE users SET google_id = NULL WHERE user_id = @id;";
+
+            await using var conn = await _factory.CreateAndOpenAsync();
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@id", SqlDbType.BigInt).Value = userId;
+
+            return await cmd.ExecuteNonQueryAsync() > 0;
+        }
+
         // Helpers
         private async Task<bool> ExistsAsync(string column, SqlDbType type, int size, string value, long? excludeId)
         {
@@ -233,7 +301,8 @@ namespace db1.Repositories.Implementation
             Role = r.GetString(5),
             ContactNumber = r.GetString(6),
             Address = r.GetString(7),
-            GoogleId = r.IsDBNull(8) ? null : r.GetString(8)
+            GoogleId = r.IsDBNull(8) ? null : r.GetString(8),
+            HasPassword = !r.IsDBNull(9) && r.GetBoolean(9)
         };
     }
 }

@@ -31,7 +31,7 @@
 
         <div class="divider divider-text" role="separator"><span>or continue with</span></div>
 
-        <GoogleButton />
+        <GoogleButton ReturnUrl="@ReturnUrl" />
     </EditForm>
 
     <p class="auth-foot">
@@ -63,6 +63,8 @@
 
         if (ExternalError == "google")
             message = "Google sign-in failed. Please try again.";
+        else if (ExternalError == "google-staff")
+            message = "This email belongs to a staff account. Log in with your password, then connect Google from your profile.";
     }
 
     private async Task LoginUser()
@@ -81,6 +83,15 @@
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
             AuthClaims.CreatePrincipal(user));
+
+        // Redirect to complete-profile if contact/address is missing
+        if (string.IsNullOrWhiteSpace(user.ContactNumber) || string.IsNullOrWhiteSpace(user.Address))
+        {
+            var home = AuthClaims.HomeFor(user);
+            var encodedReturn = Uri.EscapeDataString(AuthClaims.IsSafeLocalUrl(ReturnUrl) ? ReturnUrl! : home);
+            Nav.NavigateTo($"/account/complete-profile?returnUrl={encodedReturn}");
+            return;
+        }
 
         var destination = AuthClaims.IsSafeLocalUrl(ReturnUrl)
             ? ReturnUrl!

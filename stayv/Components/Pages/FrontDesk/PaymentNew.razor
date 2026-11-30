@@ -19,7 +19,7 @@
 
 @if (!string.IsNullOrEmpty(_formError))
 {
-    <div class="alert" role="alert" style="margin-bottom: 16px;">@_formError</div>
+    <Toast Type="error" Title="Couldn't record payment" Message="@_formError" />
 }
 
 <EditForm Model="Form" FormName="record-payment" method="post" OnValidSubmit="HandleSubmit">

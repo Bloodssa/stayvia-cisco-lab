@@ -63,8 +63,9 @@ namespace db1.Entities.Dto
         [EmailAddress(ErrorMessage = "Enter a valid email address.")]
         public string? Email { get; set; }
 
+        public string CountryCode { get; set; } = "+63";
+
         [Required(ErrorMessage = "Contact number is required.")]
-        [Phone(ErrorMessage = "Enter a valid contact number.")]
         public string? ContactNumber { get; set; }
 
         [Required(ErrorMessage = "Address is required.")]

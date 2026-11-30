@@ -3,8 +3,10 @@
 @using db1.Entities.Enums
 @using db1.Services.Interfaces
 @using Stayvia.Core.Security
+@using stayv.Security
 @inject IUserService UserSvc
 @inject ICurrentUser CurrentUser
+@inject NavigationManager Nav
 
 <PageTitle>Users · Stayvia</PageTitle>
 
@@ -32,7 +34,7 @@
 
 @if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert" role="alert">@_loadError</div>
+    <Toast Type="error" Title="Couldn't load users" Message="@_loadError" />
 }
 else if (FilteredUsers.Count == 0)
 {
@@ -48,8 +50,9 @@ else
                     <th scope="col">Username</th>
                     <th scope="col">Email</th>
                     <th scope="col">Role</th>
+                    <th scope="col">Sign-in</th>
                     <th scope="col">Contact</th>
-                    <th scope="col" class="actions-col">Edit</th>
+                    <th scope="col" class="actions-col">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -60,11 +63,43 @@ else
                         <td>@u.Username</td>
                         <td>@u.Email</td>
                         <td><StatusBadge Status="@RoleLabel(u.Role)" /></td>
-                        <td>@u.ContactNumber</td>
+                        <td>
+                            <div style="display:flex; flex-wrap:wrap; gap:4px;">
+                                @if (u.HasPassword)
+                                {
+                                    <span class="status-badge status-neutral">Password</span>
+                                }
+                                @if (u.IsGoogleLinked)
+                                {
+                                    <span class="status-badge status-success">Google</span>
+                                }
+                            </div>
+                        </td>
+                        <td>
+                            @if (!string.IsNullOrWhiteSpace(u.ContactNumber))
+                            {
+                                <a href="tel:@u.ContactNumber" class="table-link">@Stayvia.Core.Helpers.PhoneNumbers.Format(u.ContactNumber)</a>
+                            }
+                        </td>
                         <td class="actions-col">
                             @if (IsAdmin)
                             {
-                                <a class="btn-outline btn-sm" href="/admin/users/@u.UserId/edit">Edit</a>
+                                <div style="display:inline-flex; gap:6px; align-items:center;">
+                                    <a class="btn-outline btn-sm" href="/admin/users/@u.UserId/edit">Edit</a>
+                                    @if (u.IsGoogleLinked && u.UserId != CurrentUserId)
+                                    {
+                                        @if (u.HasPassword)
+                                        {
+                                            <a class="btn-outline btn-sm" href="@UnlinkModalUrl(u.UserId)">Remove Google link</a>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn-outline btn-sm" disabled title="This user has no password yet.">
+                                                Remove Google link
+                                            </button>
+                                        }
+                                    }
+                                </div>
                             }
                         </td>
                     </tr>
@@ -74,15 +109,59 @@ else
     </div>
 }
 
+@if (IsAdmin && _unlinkTarget is not null)
+{
+    <Modal Title="Remove Google link"
+           Description="@($"Disconnect Google sign-in for {_unlinkTarget.FullName} ({_unlinkTarget.Email})?")"
+           CloseHref="@BaseListUrl"
+           Size="sm">
+        <ChildContent>
+            <p class="subtext">They will still be able to log in with their password.</p>
+        </ChildContent>
+        <Footer>
+            <a class="btn-outline" href="@BaseListUrl">Cancel</a>
+            <form method="post" @formname="admin-unlink-google-form" @onsubmit="HandleRemoveGoogleLink">
+                <AntiforgeryToken />
+                <input type="hidden" name="UnlinkForm.TargetUserId" value="@_unlinkTarget.UserId" />
+                <button type="submit" class="btn-primary">Remove Google link</button>
+            </form>
+        </Footer>
+    </Modal>
+}
+
 @code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
     [SupplyParameterFromQuery(Name = "role")] public string? Role { get; set; }
     [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+    [SupplyParameterFromQuery(Name = "unlink")] public long? UnlinkUserId { get; set; }
+
+    [SupplyParameterFromForm(FormName = "admin-unlink-google-form")]
+    public UnlinkGoogleForm UnlinkForm { get; set; } = new();
 
     private IReadOnlyList<UserListItem> _users = [];
+    private UserListItem? _unlinkTarget;
     private string? _loadError;
 
     private bool IsAdmin => CurrentUser.User?.Role == UserRoles.Admin;
+    private long CurrentUserId => CurrentUser.User?.UserId ?? 0;
     private string ActiveRole => string.IsNullOrWhiteSpace(Role) ? "All" : Role!;
+
+    private string BaseListUrl
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (!string.Equals(ActiveRole, "All", StringComparison.OrdinalIgnoreCase))
+                parts.Add($"role={Uri.EscapeDataString(ActiveRole)}");
+            if (!string.IsNullOrWhiteSpace(Query))
+                parts.Add($"q={Uri.EscapeDataString(Query)}");
+            return parts.Count == 0 ? "/admin/users" : $"/admin/users?{string.Join("&", parts)}";
+        }
+    }
+
+    private string UnlinkModalUrl(long userId)
+        => BaseListUrl.Contains('?') ? $"{BaseListUrl}&unlink={userId}" : $"{BaseListUrl}?unlink={userId}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -93,6 +172,31 @@ else
             return;
         }
         _users = result.Value!;
+
+        if (UnlinkUserId.HasValue)
+        {
+            _unlinkTarget = _users.FirstOrDefault(u =>
+                u.UserId == UnlinkUserId.Value
+                && u.IsGoogleLinked
+                && u.UserId != CurrentUserId);
+        }
+    }
+
+    private async Task HandleRemoveGoogleLink()
+    {
+        if (!IsAdmin || UnlinkForm.TargetUserId <= 0 || UnlinkForm.TargetUserId == CurrentUserId)
+            return;
+
+        var result = await UserSvc.AdminRemoveGoogleLinkAsync(UnlinkForm.TargetUserId);
+        if (HttpContext is not null)
+        {
+            FlashMessages.Set(
+                HttpContext,
+                result.Success ? "success" : "error",
+                result.Success ? "Google link removed." : (result.Error ?? "Could not remove Google link."));
+        }
+
+        Nav.NavigateTo(BaseListUrl);
     }
 
     private IReadOnlyList<TabItem> RoleTabs
@@ -144,4 +248,9 @@ else
         UserRoles.FrontDesk => "Front desk",
         _ => role
     };
+
+    public sealed class UnlinkGoogleForm
+    {
+        public long TargetUserId { get; set; }
+    }
 }

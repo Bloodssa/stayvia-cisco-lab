@@ -1,0 +1,170 @@
+@page "/account/complete-profile"
+@layout AuthLayout
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@using db1.Entities.Dto
+@using db1.Entities.Enums
+@using db1.Services.Interfaces
+@using Stayvia.Core.Helpers
+@using stayv.Security
+@inject IAccountService AccountSvc
+@inject NavigationManager Nav
+
+<PageTitle>Complete your profile | Stayvia</PageTitle>
+
+@{
+    bool isStaff = HttpContext?.User.IsInRole(UserRoles.Admin) == true
+                || HttpContext?.User.IsInRole(UserRoles.FrontDesk) == true;
+    string subtitle = isStaff
+        ? "Add your contact details to finish setting up your staff account."
+        : "Add your contact details so we can reach you.";
+}
+
+<AuthCard Title="One last step" Subtitle="@subtitle">
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <Toast Type="error" Title="Couldn't save profile" Message="@_error" />
+    }
+
+    <div class="auth-signed-as">
+        Signed in as <strong>@_email</strong>
+        @if (_isGoogleLinked)
+        {
+            <span class="subtext"> · with Google</span>
+        }
+    </div>
+
+    <form method="post" @formname="complete-profile-form" @onsubmit="HandleSubmit">
+        <AntiforgeryToken />
+
+        <div class="form-grid">
+            <div class="field">
+                <label for="cp-name">Full name</label>
+                <input id="cp-name" name="Form.FullName" type="text" class="input"
+                       maxlength="100" required value="@Form.FullName" />
+            </div>
+        </div>
+
+        <div style="margin-top:12px;">
+            <PhoneField Id="cp-contact"
+                        CountryCodeName="Form.CountryCode"
+                        NationalName="Form.ContactNumber"
+                        CountryCode="@Form.CountryCode"
+                        Value="@Form.ContactNumber" />
+        </div>
+
+        <div style="margin-top:12px;">
+            <AddressField Id="cp-address" Name="Form.Address" Value="@Form.Address" />
+        </div>
+
+        @if (!_hasPassword)
+        {
+            <details style="margin-top:14px;">
+                <summary class="subtext" style="cursor:pointer;">Also set a password (optional)</summary>
+                <div style="margin-top:12px;" class="form-grid">
+                    <div class="field">
+                        <label for="cp-pwd">New password</label>
+                        <input id="cp-pwd" name="Form.NewPassword" type="password" class="input"
+                               autocomplete="new-password" placeholder="At least 8 characters" />
+                    </div>
+                    <div class="field">
+                        <label for="cp-pwd2">Confirm password</label>
+                        <input id="cp-pwd2" name="Form.ConfirmPassword" type="password" class="input"
+                               autocomplete="new-password" />
+                    </div>
+                </div>
+            </details>
+        }
+
+        <div style="margin-top:16px;">
+            <button type="submit" class="btn-primary" style="width:100%;">Continue</button>
+        </div>
+    </form>
+
+    <div class="auth-foot" style="margin-top:16px;">
+        <form method="post" action="/auth/logout" data-enhance="false" style="display:inline;">
+            <button type="submit" class="link-btn">Log out</button>
+        </form>
+    </div>
+</AuthCard>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromForm(FormName = "complete-profile-form")] public CompleteProfileForm Form { get; set; } = new();
+
+    private string? _error;
+    private string _email = "";
+    private bool _hasPassword = true;
+    private bool _isGoogleLinked = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (HttpContext is null) return;
+
+        // Redirect away if already complete
+        if (AuthClaims.IsProfileComplete(HttpContext.User))
+        {
+            var dest = AuthClaims.IsSafeLocalUrl(ReturnUrl) ? ReturnUrl! : AuthClaims.HomeFor(HttpContext.User);
+            Nav.NavigateTo(dest, replace: true);
+            return;
+        }
+
+        _email = HttpContext.User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? "";
+
+        var profile = await AccountSvc.GetProfileAsync();
+        if (profile.Success && profile.Value is not null)
+        {
+            _hasPassword = profile.Value.HasPassword;
+            _isGoogleLinked = profile.Value.IsGoogleLinked;
+            if (string.IsNullOrWhiteSpace(Form.FullName))
+                Form.FullName = profile.Value.FullName;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        var result = await AccountSvc.CompleteProfileAsync(new CompleteProfileRequest(
+            Form.FullName ?? "",
+            PhoneNumbers.Normalize(Form.CountryCode, Form.ContactNumber),
+            Form.Address ?? "",
+            Form.NewPassword,
+            Form.ConfirmPassword));
+
+        if (!result.Success)
+        {
+            _error = result.Error;
+            return;
+        }
+
+        // Re-issue the cookie so profile_complete = true
+        var updatedUser = result.Value!;
+        if (HttpContext is not null)
+        {
+            await HttpContext.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                AuthClaims.CreatePrincipal(updatedUser));
+            FlashMessages.Set(HttpContext, "success", "You're all set.");
+        }
+
+        var destination = AuthClaims.IsSafeLocalUrl(ReturnUrl)
+            ? ReturnUrl!
+            : AuthClaims.HomeFor(result.Value!);
+
+        Nav.NavigateTo(destination);
+    }
+
+    public sealed class CompleteProfileForm
+    {
+        public string? FullName { get; set; }
+        public string? CountryCode { get; set; } = "+63";
+        public string? ContactNumber { get; set; }
+        public string? Address { get; set; }
+        public string? NewPassword { get; set; }
+        public string? ConfirmPassword { get; set; }
+    }
+}
+

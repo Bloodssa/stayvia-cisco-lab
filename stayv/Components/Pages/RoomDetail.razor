@@ -24,15 +24,11 @@
 }
 else
 {
-    <div style="margin-bottom: 14px;">
-        <a class="btn-outline btn-sm" href="/rooms">Back to rooms</a>
-    </div>
-
     <div class="room-detail-layout">
         <div class="room-detail-main">
             <RoomGallery Images="@_images"
                          RoomName="@($"{roomType.Name} · Room {room.RoomNumber}")"
-                         BaseUrl="@($"/rooms/{RoomId}")" />
+                         BackHref="@BackToRoomsUrl" />
 
             <div style="margin-bottom: 16px;">
                 <h1 style="font-size: 28px;">@roomType.Name</h1>
@@ -41,15 +37,7 @@ else
                 </p>
             </div>
 
-            <section class="room-detail-section">
-                <h2>What's included</h2>
-                <div style="display: flex; flex-wrap: wrap; gap: 8px;">
-                    @foreach (var amenity in HotelInfo.RoomAmenities(roomType.Name))
-                    {
-                        <AmenityChip Text="@amenity" />
-                    }
-                </div>
-            </section>
+            <RoomDescriptionView Text="@roomType.Description" />
 
             <section class="room-detail-section">
                 <h2>Rates</h2>
@@ -189,6 +177,21 @@ else
             var quoteRes = await StaySvc.QuoteAsync(RoomId, ParsedCheckIn!.Value, ParsedCheckOut!.Value, GuestCount);
             if (quoteRes.Success)
                 _quoteResult = quoteRes.Value;
+        }
+    }
+
+    private string BackToRoomsUrl
+    {
+        get
+        {
+            var qs = new List<string>();
+            if (HasValidDates)
+            {
+                qs.Add($"checkIn={Format.DateIso(ParsedCheckIn!.Value)}");
+                qs.Add($"checkOut={Format.DateIso(ParsedCheckOut!.Value)}");
+            }
+            if (Guests.HasValue) qs.Add($"guests={GuestCount}");
+            return qs.Count == 0 ? "/rooms" : $"/rooms?{string.Join("&", qs)}";
         }
     }
 

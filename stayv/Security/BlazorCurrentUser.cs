@@ -27,8 +27,8 @@ namespace stayv.Security
                 return new User
                 {
                     UserId = id,
-                    FullName = principal.FindFirstValue(ClaimTypes.Name) ?? "",
-                    Username = principal.FindFirstValue("username") ?? "",
+                    FullName = principal.FindFirstValue("full_name") ?? "",
+                    Username = principal.FindFirstValue(ClaimTypes.Name) ?? "",
                     Email = principal.FindFirstValue(ClaimTypes.Email) ?? "",
                     Role = principal.FindFirstValue(ClaimTypes.Role) ?? ""
                 };

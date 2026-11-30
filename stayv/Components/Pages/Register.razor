@@ -4,6 +4,7 @@
 @using Microsoft.AspNetCore.Authentication.Cookies
 @using db1.Entities.Dto
 @using db1.Services.Interfaces
+@using Stayvia.Core.Helpers
 @using stayv.Security
 @inject IAuthService Auth
 @inject NavigationManager Nav
@@ -26,11 +27,11 @@
 
         <FormField Id="email" Label="Email" Type="email" Placeholder="name@email.com"
                    AutoComplete="email" @bind-Value="Input.Email" />
-        <FormField Id="contactNumber" Label="Contact number" Type="tel" Placeholder="+63 900 000 0000"
-                   AutoComplete="tel" @bind-Value="Input.ContactNumber" />
+        <PhoneField Id="contactNumber"
+                    @bind-CountryCode="Input.CountryCode"
+                    @bind-Value="Input.ContactNumber" />
 
-        <FormField Id="address" Label="Address" Placeholder="Street, city, province"
-                   AutoComplete="street-address" Class="span-2" @bind-Value="Input.Address" />
+        <AddressField Id="address" Class="span-2" @bind-Value="Input.Address" />
 
         <FormField Id="password" Label="Password" Type="password" Placeholder="Create a password"
                    AutoComplete="new-password" @bind-Value="Input.Password" />
@@ -47,7 +48,7 @@
         <div class="span-2 divider-text divider" role="separator"><span>or sign up with</span></div>
 
         <div class="span-2">
-            <GoogleButton Text="Sign up with Google" />
+            <GoogleButton Text="Sign up with Google" ReturnUrl="@ReturnUrl" />
         </div>
     </EditForm>
 
@@ -84,7 +85,7 @@
             Input.FullName!,
             Input.Username!,
             Input.Email!,
-            Input.ContactNumber!,
+            PhoneNumbers.Normalize(Input.CountryCode, Input.ContactNumber),
             Input.Address!,
             Input.Password!));
 

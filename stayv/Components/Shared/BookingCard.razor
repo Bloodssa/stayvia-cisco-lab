@@ -3,6 +3,15 @@
 @inject TimeProvider Clock
 
 <aside class="booking-card-sticky panel">
+    <h2 style="font-size: 18px; margin-bottom: 6px;">Book this room</h2>
+    <div class="booking-steps" aria-label="Booking progress">
+        <span class="booking-step is-active">1 Choose dates</span>
+        <span aria-hidden="true">·</span>
+        <span class="booking-step">2 Review</span>
+        <span aria-hidden="true">·</span>
+        <span class="booking-step">3 Front desk confirms</span>
+    </div>
+
     <div class="booking-card-price-head">
         @if (QuoteResult is not null && QuoteResult.Quote.Nights.Count > 0)
         {
@@ -87,7 +96,7 @@
     }
     else
     {
-        <p class="subtext" style="margin-top: 12px; font-size: 13px;">Select check-in and check-out dates to see availability and total.</p>
+        <p class="subtext" style="margin-top: 12px; font-size: 13px;">Choose your dates to see the price.</p>
     }
 
     @if (OwnStayOverlap is not null)
@@ -97,17 +106,25 @@
         </div>
     }
 
-    <p class="subtext" style="margin-top: 10px; font-size: 12px;">You can request add-on services after confirmation.</p>
-
     <div style="margin-top: 14px;">
         @if (CanRequest)
         {
-            <a class="btn-lime" style="width: 100%;" href="@BookHref">Request this room</a>
+            <a class="btn-lime" style="width: 100%;" href="@ActionHref">Book now</a>
+            <p class="subtext" style="margin-top: 8px; font-size: 12px; line-height: 1.4;">
+                You won't be charged yet. Your request goes to the front desk for confirmation. Pay at the hotel.
+            </p>
+        }
+        else if (!string.IsNullOrWhiteSpace(BlockedHref) && QuoteResult is not null && QuoteResult.IsAvailable)
+        {
+            <a class="btn-lime" style="width: 100%;" href="@BlockedHref">Book now</a>
         }
         else
         {
-            <button type="button" class="btn-lime" style="width: 100%;" disabled title="@DisabledReason">Request this room</button>
-            <p class="subtext" style="margin-top: 6px; font-size: 12px; text-align: center;">@DisabledReason</p>
+            <button type="button" class="btn-lime" style="width: 100%;" disabled title="@DisabledReason">@DisabledButtonText</button>
+            @if (QuoteResult is not null && !QuoteResult.IsAvailable)
+            {
+                <p class="subtext" style="margin-top: 6px; font-size: 12px; text-align: center;">@DisabledReason</p>
+            }
         }
     </div>
 </aside>
@@ -126,19 +143,20 @@
             <span class="subtext" style="display: block; font-size: 12px;">per night</span>
         }
     </div>
-    @if (CanRequest)
+    @if (CanRequest || !string.IsNullOrWhiteSpace(BlockedHref))
     {
-        <a class="btn-lime btn-sm" href="@BookHref">Request this room</a>
+        <a class="btn-lime btn-sm" href="@(string.IsNullOrWhiteSpace(BlockedHref) ? ActionHref : BlockedHref)">Book now</a>
     }
     else
     {
-        <button type="button" class="btn-lime btn-sm" disabled>@DisabledReason</button>
+        <button type="button" class="btn-lime btn-sm" disabled>@DisabledButtonText</button>
     }
 </div>
 
 @code {
     [Parameter, EditorRequired] public string FormAction { get; set; } = "";
     [Parameter, EditorRequired] public string BookHref { get; set; } = "";
+    [Parameter] public string? BlockedHref { get; set; }
     [Parameter] public string? CheckIn { get; set; }
     [Parameter] public string? CheckOut { get; set; }
     [Parameter] public int Guests { get; set; } = 2;
@@ -149,9 +167,11 @@
     [Parameter] public ReservationRowDto? OwnStayOverlap { get; set; }
 
     private DateOnly Today => HotelTime.Today(Clock);
-    private bool CanRequest => QuoteResult is not null && QuoteResult.IsAvailable && QuoteResult.Quote.Nights.Count > 0;
+    private bool IsBlocked => !string.IsNullOrWhiteSpace(BlockedHref);
+    private bool CanRequest => !IsBlocked && QuoteResult is not null && QuoteResult.IsAvailable && QuoteResult.Quote.Nights.Count > 0;
+    private string ActionHref => IsBlocked ? BlockedHref! : BookHref;
+    private string DisabledButtonText => QuoteResult is null ? "Choose dates first" : "Unavailable";
     private string DisabledReason => QuoteResult is null
-        ? "Choose check-in and check-out dates"
+        ? "Choose dates first"
         : QuoteResult.UnavailableReason ?? "Unavailable for selected dates";
 }
-

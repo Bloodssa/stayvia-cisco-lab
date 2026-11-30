@@ -1,3 +1,5 @@
+@using db1.Helpers
+
 <a class="feature-card" href="@Href">
     <div class="feature-media">
         @if (!string.IsNullOrWhiteSpace(ImageUrl))
@@ -29,13 +31,10 @@
         </div>
     </div>
 
-    @if (Amenities is not null && Amenities.Count > 0)
+    @if (!string.IsNullOrWhiteSpace(RoomDescriptionFormatter.Parse(Description).Intro))
     {
-        <div class="feature-amenities">
-            @foreach (var amenity in Amenities.Take(4))
-            {
-                <AmenityChip Text="@amenity" />
-            }
+        <div class="feature-desc">
+            <RoomDescriptionView Text="@Description" Compact="true" />
         </div>
     }
 </a>
@@ -47,6 +46,6 @@
     [Parameter, EditorRequired] public decimal PricePerNight { get; set; }
     [Parameter] public string? ImageUrl { get; set; }
     [Parameter] public string? Tag { get; set; }
-    [Parameter] public IReadOnlyList<string>? Amenities { get; set; }
+    [Parameter] public string? Description { get; set; }
 }
 

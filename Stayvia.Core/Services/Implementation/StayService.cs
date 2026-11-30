@@ -365,6 +365,30 @@ namespace db1.Services.Implementation
             }
         }
 
+        public async Task<ServiceResult<ActiveCheckInDto?>> GetActiveCheckInAsync(long? userId = null)
+        {
+            long? targetUserId = userId ?? _currentUser.User?.UserId;
+            if (!targetUserId.HasValue || targetUserId.Value <= 0)
+                return ServiceResult<ActiveCheckInDto?>.Ok(null);
+
+            try
+            {
+                var stays = await _stayRepo.GetByUserAsync(targetUserId.Value, ReservationStatuses.CheckedIn);
+                var active = stays
+                    .OrderByDescending(s => s.CheckInDate)
+                    .FirstOrDefault();
+
+                return ServiceResult<ActiveCheckInDto?>.Ok(
+                    active is null
+                        ? null
+                        : new ActiveCheckInDto(active.ReservationId, active.RoomNumber, active.CheckOutDate));
+            }
+            catch
+            {
+                return ServiceResult<ActiveCheckInDto?>.Fail("Unable to check active stay status right now.");
+            }
+        }
+
         public async Task<ServiceResult<long>> RequestAsync(GuestReservationRequest request)
         {
             var user = _currentUser.User;
@@ -395,8 +419,15 @@ namespace db1.Services.Implementation
                 if (addOnError is not null)
                     return ServiceResult<long>.Fail(addOnError);
 
-                // Guest booking limits: max 3 pending requests + no silent overlap with own active/upcoming stay
+                // Guest booking limits: block if currently checked in; max 3 pending requests; no silent overlap
                 var existing = await _stayRepo.GetByUserAsync(user.UserId);
+                var activeCheckIn = existing.FirstOrDefault(r => r.Status == ReservationStatuses.CheckedIn);
+                if (activeCheckIn is not null)
+                {
+                    return ServiceResult<long>.Fail(
+                        $"You're currently checked in to Room {activeCheckIn.RoomNumber} until {activeCheckIn.CheckOutDate.ToString("MMM d, yyyy", PhCulture)}. You can book another stay after you check out, or ask the front desk to extend your stay.");
+                }
+
                 int pendingCount = existing.Count(r => r.Status == ReservationStatuses.Pending);
                 if (pendingCount >= 3)
                     return ServiceResult<long>.Fail("You already have 3 requests waiting for confirmation.");

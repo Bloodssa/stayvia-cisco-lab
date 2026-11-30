@@ -3,12 +3,14 @@
 @using db1.Entities
 @using db1.Entities.Dto
 @using db1.Services.Interfaces
+@using db1.Helpers
 @inject IRoomTypeService RoomTypeSvc
 @inject IRoomService RoomSvc
 @inject IStayService StaySvc
 @inject IPricingService PricingSvc
 @inject IRoomImageStorage ImageStorage
 @inject IWebHostEnvironment Env
+@inject TimeProvider Clock
 @inject NavigationManager Nav
 
 <PageTitle>Rooms · @HotelInfo.Name</PageTitle>
@@ -17,7 +19,7 @@
 
 @if (loadError is not null)
 {
-    <div class="alert" role="alert">@loadError</div>
+    <Toast Type="error" Title="Couldn't load rooms" Message="@loadError" />
 }
 
 <RoomSearchBar Action="/rooms"
@@ -112,7 +114,8 @@ else
                             HasSeasonalRate="@(item.Quote?.HasSeasonalRate ?? false)"
                             SeasonName="@item.Quote?.SeasonName"
                             Status="@item.Status"
-                            PrimaryImageUrl="@ImageSrc(item.PrimaryImage)" />
+                            PrimaryImageUrl="@ImageSrc(item.PrimaryImage)"
+                            Description="@item.RoomTypeDescription" />
         }
     </div>
 }
@@ -130,9 +133,10 @@ else
     private sealed record RoomCardVm(
         long RoomId, string RoomNumber, short Floor, string Status,
         long TypeId, string TypeName, int MaxOccupancy,
-        decimal FromRate, string? PrimaryImage, RoomQuote? Quote);
+        decimal FromRate, string? PrimaryImage, RoomQuote? Quote,
+        string? RoomTypeDescription = null);
 
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly Today => HotelTime.Today(Clock);
 
     private IReadOnlyList<RoomType> RoomTypes = [];
     private IReadOnlyList<RoomCardVm> Results = [];
@@ -224,7 +228,8 @@ else
             r.MaxOccupancy,
             Math.Min(r.BaseWeekDayRate, r.BaseWeekEndRate),
             r.PrimaryImagePath,
-            quotes.GetValueOrDefault(r.RoomTypeId)));
+            quotes.GetValueOrDefault(r.RoomTypeId),
+            r.RoomTypeDescription));
 
         cards = SortValue switch
         {

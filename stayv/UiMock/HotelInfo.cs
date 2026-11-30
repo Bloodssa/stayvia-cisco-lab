@@ -43,25 +43,6 @@ public static class HotelInfo
         new("clock", "24h front desk")
     ];
 
-    // TODO: no amenities table in DB
-    public static IReadOnlyList<string> RoomAmenities(string roomTypeName)
-    {
-        var n = roomTypeName.ToLowerInvariant();
-        if (n.Contains("suite"))
-        {
-            return ["Wi-Fi", "Air conditioning", "Hot shower", "Smart TV", "Balcony", "Living area"];
-        }
-        if (n.Contains("deluxe"))
-        {
-            return ["Wi-Fi", "Air conditioning", "Hot shower", "Smart TV", "Balcony"];
-        }
-        if (n.Contains("double"))
-        {
-            return ["Wi-Fi", "Air conditioning", "Hot shower", "Smart TV"];
-        }
-        return ["Wi-Fi", "Air conditioning", "Hot shower", "Work desk"];
-    }
-
     public static string BedSummary(string roomTypeName)
     {
         var n = roomTypeName.ToLowerInvariant();

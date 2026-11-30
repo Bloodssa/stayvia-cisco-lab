@@ -1,6 +1,8 @@
+using System.Text.RegularExpressions;
 using db1.Entities;
 using db1.Entities.Dto;
 using db1.Entities.Enums;
+using db1.Helpers;
 using db1.Repositories.Interfaces;
 using db1.Services.Interfaces;
 using Microsoft.Data.SqlClient;
@@ -71,7 +73,8 @@ namespace db1.Services.Implementation
                 return ServiceResult<RoomType>.Fail("Only administrators can manage room types.");
 
             string trimmedName = request.Name?.Trim() ?? string.Empty;
-            string? validationError = Validate(trimmedName, request.BaseWeekDayRate, request.BaseWeekEndRate, request.MaxOccupancy);
+            string? normalizedDesc = NormalizeDescription(request.Description);
+            string? validationError = Validate(trimmedName, request.BaseWeekDayRate, request.BaseWeekEndRate, request.MaxOccupancy, normalizedDesc);
             if (validationError is not null)
                 return ServiceResult<RoomType>.Fail(validationError);
 
@@ -85,7 +88,8 @@ namespace db1.Services.Implementation
                     Name = trimmedName,
                     BaseWeekDayRate = request.BaseWeekDayRate,
                     BaseWeekEndRate = request.BaseWeekEndRate,
-                    MaxOccupancy = request.MaxOccupancy
+                    MaxOccupancy = request.MaxOccupancy,
+                    Description = normalizedDesc
                 };
 
                 roomType.RoomTypeId = await _roomTypeRepository.CreateAsync(roomType);
@@ -114,7 +118,8 @@ namespace db1.Services.Implementation
                 return ServiceResult<bool>.Fail("Room type not found.");
 
             string trimmedName = request.Name?.Trim() ?? string.Empty;
-            string? validationError = Validate(trimmedName, request.BaseWeekDayRate, request.BaseWeekEndRate, request.MaxOccupancy);
+            string? normalizedDesc = NormalizeDescription(request.Description);
+            string? validationError = Validate(trimmedName, request.BaseWeekDayRate, request.BaseWeekEndRate, request.MaxOccupancy, normalizedDesc);
             if (validationError is not null)
                 return ServiceResult<bool>.Fail(validationError);
 
@@ -133,7 +138,8 @@ namespace db1.Services.Implementation
                     Name = trimmedName,
                     BaseWeekDayRate = request.BaseWeekDayRate,
                     BaseWeekEndRate = request.BaseWeekEndRate,
-                    MaxOccupancy = request.MaxOccupancy
+                    MaxOccupancy = request.MaxOccupancy,
+                    Description = normalizedDesc
                 };
 
                 bool updated = await _roomTypeRepository.UpdateAsync(roomType);
@@ -194,7 +200,17 @@ namespace db1.Services.Implementation
 
         private bool IsAdmin() => _currentUser.User?.Role == UserRoles.Admin;
 
-        private static string? Validate(string name, decimal weekdayRate, decimal weekendRate, int maxOccupancy)
+        private static string? NormalizeDescription(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return null;
+
+            var normalized = raw.Replace("\r\n", "\n").Replace("\r", "\n").Trim();
+            normalized = Regex.Replace(normalized, @"\n{3,}", "\n\n");
+            return normalized.Length == 0 ? null : normalized;
+        }
+
+        private static string? Validate(string name, decimal weekdayRate, decimal weekendRate, int maxOccupancy, string? description)
         {
             if (string.IsNullOrWhiteSpace(name))
                 return "Room type name is required.";
@@ -216,6 +232,19 @@ namespace db1.Services.Implementation
 
             if (maxOccupancy < 1 || maxOccupancy > 10)
                 return "Max occupancy must be between 1 and 10 guests.";
+
+            if (description is not null)
+            {
+                if (description.Length > 1000)
+                    return "Description can be up to 1,000 characters.";
+
+                var nonEmptyLines = description
+                    .Split('\n')
+                    .Select(l => l.Trim())
+                    .Count(l => l.Length > 0);
+                if (nonEmptyLines > 12 || RoomDescriptionFormatter.Parse(description).Points.Count > 11)
+                    return "Keep the description to a summary and up to 11 short points.";
+            }
 
             return null;
         }

@@ -5,13 +5,9 @@ using db1.Helpers;
 using db1.Repositories.Interfaces;
 using db1.Services.Interfaces;
 using Microsoft.Data.SqlClient;
-using System;
-using System.Collections.Generic;
-using System.Linq;
+using Stayvia.Core.Helpers;
 using System.Net.Mail;
-using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 
 namespace db1.Services.Implementation
 {
@@ -28,6 +24,7 @@ namespace db1.Services.Implementation
             _hasher = hasher;
         }
 
+        // ── Password login ──────────────────────────────────────────────────
         public async Task<ServiceResult<User>> LoginAsync(LoginRequest request)
         {
             if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrEmpty(request.Password))
@@ -37,8 +34,14 @@ namespace db1.Services.Implementation
             {
                 var user = await _userRepository.GetByUsernameOrEmailAsync(request.Username.Trim());
 
-                // Same message for "no such user" and "wrong password" so accounts can't be probed.
-                if (user is null || !_hasher.Verify(request.Password, user.Password))
+                if (user is null)
+                    return ServiceResult<User>.Fail("Invalid username or password.");
+
+                // Account created via Google only — no real password
+                if (!user.HasPassword)
+                    return ServiceResult<User>.Fail("Use 'Continue with Google' for this account.");
+
+                if (!_hasher.Verify(request.Password, user.Password))
                     return ServiceResult<User>.Fail("Invalid username or password.");
 
                 return ServiceResult<User>.Ok(user);
@@ -49,13 +52,14 @@ namespace db1.Services.Implementation
             }
         }
 
+        // ── Guest registration ──────────────────────────────────────────────
         public async Task<ServiceResult<User>> RegisterGuestAsync(RegisterRequest req)
         {
             var fullName = req.FullName.Trim();
             var username = req.Username.Trim();
             var email = req.Email.Trim().ToLowerInvariant();
-            var contact = req.ContactNumber.Trim();
-            var address = req.Address.Trim();
+            var contact = PhoneNumbers.Normalize("+63", req.ContactNumber);
+            var address = AddressHelper.Normalize(req.Address);
 
             string? error = Validate(fullName, username, email, contact, address, req.Password);
             if (error is not null)
@@ -77,7 +81,8 @@ namespace db1.Services.Implementation
                     ContactNumber = contact,
                     Address = address,
                     Password = _hasher.Hash(req.Password),
-                    Role = UserRoles.Guest   // self-registration is always Guest
+                    Role = UserRoles.Guest,
+                    HasPassword = true
                 };
 
                 user.UserId = await _userRepository.CreateAsync(user);
@@ -85,7 +90,6 @@ namespace db1.Services.Implementation
             }
             catch (SqlException ex) when (ex.Number is 2601 or 2627)
             {
-                // Lost a race with another registration between the check and the insert.
                 return ServiceResult<User>.Fail("That username or email is already registered.");
             }
             catch (SqlException ex)
@@ -94,6 +98,12 @@ namespace db1.Services.Implementation
             }
         }
 
+        // ── Google sign-in ──────────────────────────────────────────────────
+        /// <summary>
+        /// Returns Ok(user) on success, or Fail with one of two coded errors:
+        ///   "STAFF_EMAIL" – email belongs to a non-Guest account (don't auto-link)
+        ///   Any other message – generic failure shown on /login
+        /// </summary>
         public async Task<ServiceResult<User>> LoginWithGoogleAsync(GoogleLoginRequest request)
         {
             if (string.IsNullOrWhiteSpace(request.GoogleId) || string.IsNullOrWhiteSpace(request.Email))
@@ -103,35 +113,42 @@ namespace db1.Services.Implementation
 
             try
             {
-                // 1) Already linked to Google
+                // 1) Already linked to this Google ID → sign in regardless of role
                 var user = await _userRepository.GetByGoogleIdAsync(request.GoogleId);
                 if (user is not null)
                     return ServiceResult<User>.Ok(user);
 
-                // 2) Same email already registered: link Google to that account
+                // 2) Same email already registered
                 user = await _userRepository.GetByEmailAsync(email);
                 if (user is not null)
                 {
+                    // 2a) Staff accounts: refuse auto-link (security)
+                    if (user.Role != UserRoles.Guest)
+                        return ServiceResult<User>.Fail("STAFF_EMAIL");
+
+                    // 2b) Guest: auto-link
                     await _userRepository.LinkGoogleAsync(user.UserId, request.GoogleId);
                     user.GoogleId = request.GoogleId;
                     return ServiceResult<User>.Ok(user);
                 }
 
-                // 3) New guest account
+                // 3) New guest account via Google — has_password = 0
                 var fullName = string.IsNullOrWhiteSpace(request.FullName) ? email : request.FullName.Trim();
                 if (fullName.Length > 100) fullName = fullName[..100];
 
+                // Sentinel password — Verify() will return false for anything not v1 format
+                const string sentinel = "!nopwd!";
                 var newUser = new User
                 {
                     GoogleId = request.GoogleId,
                     FullName = fullName,
                     Username = await GenerateUsernameAsync(email),
                     Email = email,
-                    // Column is NOT NULL, so store a random unusable hash: nobody can log in with it
-                    Password = _hasher.Hash(Guid.NewGuid().ToString("N")),
+                    Password = sentinel + Guid.NewGuid().ToString("N"),  // not v1 format → Verify = false
                     Role = UserRoles.Guest,
                     ContactNumber = "",
-                    Address = ""
+                    Address = "",
+                    HasPassword = false
                 };
 
                 newUser.UserId = await _userRepository.CreateAsync(newUser);
@@ -147,6 +164,7 @@ namespace db1.Services.Implementation
             }
         }
 
+        // ── Helpers ─────────────────────────────────────────────────────────
         private async Task<string> GenerateUsernameAsync(string email)
         {
             var baseName = new string(email.Split('@')[0].Where(char.IsLetterOrDigit).ToArray());
@@ -167,8 +185,8 @@ namespace db1.Services.Implementation
             if (!UsernameRegex.IsMatch(username))
                 return "Username must be 3–50 characters: letters, numbers, dots, dashes or underscores.";
             if (!IsValidEmail(email) || email.Length > 255) return "Please enter a valid email address.";
-            if (contact.Length is 0 or > 25) return "Contact number is required (max 25 characters).";
-            if (address.Length is 0 or > 255) return "Address is required (max 255 characters).";
+            if (!PhoneNumbers.IsValid(contact)) return "Enter a valid phone number, e.g. 0917 123 4567.";
+            if (!AddressHelper.IsValid(address)) return "Enter your full address (house no., street, barangay, city, province).";
             if (password.Length is < 8 or > 72) return "Password must be 8–72 characters.";
             return null;
         }

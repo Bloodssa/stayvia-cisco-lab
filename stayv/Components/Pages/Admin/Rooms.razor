@@ -59,7 +59,7 @@
 
 @if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert" role="alert">@_loadError</div>
+    <Toast Type="error" Title="Couldn't load rooms" Message="@_loadError" />
 }
 else if (_rooms.Count == 0)
 {

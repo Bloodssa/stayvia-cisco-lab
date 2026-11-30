@@ -21,7 +21,7 @@
 
 @if (!string.IsNullOrWhiteSpace(_formError))
 {
-    <div class="alert" role="alert" style="margin-bottom: 16px;">@_formError</div>
+    <Toast Type="error" Title="Couldn't create reservation" Message="@_formError" />
 }
 
 <EditForm Model="Form" FormName="new-reservation" method="post" OnValidSubmit="HandleSubmit">
@@ -34,7 +34,7 @@
                         @foreach (var g in Guests)
                         {
                             <option value="@g.UserId" selected="@(Form.UserId == g.UserId)">
-                                @g.FullName (@g.ContactNumber)
+                                @g.FullName (@Stayvia.Core.Helpers.PhoneNumbers.Format(g.ContactNumber))
                             </option>
                         }
                     </select>

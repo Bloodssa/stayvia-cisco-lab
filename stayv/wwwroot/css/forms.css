@@ -85,3 +85,77 @@
         height: 1px;
         background: var(--color-border);
     }
+
+textarea.input {
+    height: auto;
+    min-height: 88px;
+    padding: 12px 14px;
+    resize: vertical;
+    line-height: 1.45;
+}
+
+.field-hint {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--color-muted);
+}
+
+.input-group {
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    height: var(--control-height);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    overflow: hidden;
+    transition: background-color .15s, border-color .15s, box-shadow .15s;
+}
+
+    .input-group:hover {
+        border-color: var(--color-border-strong);
+    }
+
+    .input-group:focus-within {
+        background: var(--color-background);
+        border-color: var(--color-focus-border);
+        box-shadow: 0 0 0 4px var(--color-focus);
+    }
+
+    .input-group select {
+        flex: 0 0 auto;
+        max-width: 170px;
+        padding: 0 10px 0 12px;
+        border: 0;
+        border-right: 1px solid var(--color-border);
+        background: var(--color-surface);
+        font: inherit;
+        font-size: 14px;
+        font-weight: var(--weight-medium);
+        color: var(--color-text);
+        cursor: pointer;
+    }
+
+    .input-group select:focus {
+        outline: none;
+    }
+
+    .input-group input {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 0 14px;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        font-weight: var(--weight-regular);
+        color: var(--color-text);
+    }
+
+    .input-group input::placeholder {
+        color: #98a19b;
+    }
+
+    .input-group input:focus {
+        outline: none;
+    }

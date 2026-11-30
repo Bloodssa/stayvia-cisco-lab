@@ -47,7 +47,7 @@
 
 @if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert" role="alert">@_loadError</div>
+    <Toast Type="error" Title="Couldn't load seasonal rates" Message="@_loadError" />
 }
 else if (FilteredItems.Count == 0)
 {
@@ -161,7 +161,7 @@ else
             {
                 @if (!string.IsNullOrEmpty(_modalError))
                 {
-                    <div class="alert" role="alert">@_modalError</div>
+                    <Toast Type="error" Title="Couldn't save" Message="@_modalError" />
                 }
 
                 <EditForm id="seasonal-rate-form"

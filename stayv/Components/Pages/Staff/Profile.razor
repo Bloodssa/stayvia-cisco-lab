@@ -1,0 +1,20 @@
+@page "/staff/profile"
+@using db1.Services.Interfaces
+
+<PageTitle>Profile · Stayvia</PageTitle>
+
+<PageHeader Title="My profile" Subtitle="Manage your personal details and sign-in settings." />
+
+<AccountSettings GoogleConfigured="@_googleConfigured" />
+
+@code {
+    private bool _googleConfigured;
+    [Inject] private IConfiguration Config { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        _googleConfigured = !string.IsNullOrWhiteSpace(Config["Authentication:Google:ClientId"])
+                         && !string.IsNullOrWhiteSpace(Config["Authentication:Google:ClientSecret"]);
+    }
+}
+

@@ -2,6 +2,7 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Routing
 @using db1.Entities.Enums
+@using stayv.Security
 
 @* Hidden checkbox: checked = drawer open (mobile only) *@
 <input type="checkbox" id="staff-nav" class="nav-toggle" aria-hidden="true" tabindex="-1" />
@@ -66,10 +67,10 @@
 
         <AuthorizeView>
             <div class="sidebar-foot">
-                <div class="sidebar-user">
+                <a href="/staff/profile" class="sidebar-user" style="text-decoration:none; color:inherit;">
                     <strong>@(context.User.FindFirst("full_name")?.Value ?? context.User.Identity?.Name)</strong>
                     <span>@(context.User.IsInRole(UserRoles.Admin) ? "Administrator" : "Front desk")</span>
-                </div>
+                </a>
                 <LogoutButton />
             </div>
         </AuthorizeView>
@@ -89,8 +90,19 @@
 
 @code {
     [CascadingParameter] private HttpContext? HttpContext { get; set; }
+    [Inject] private NavigationManager Nav { get; set; } = default!;
 
     private const string StaffRoles = UserRoles.Admin + "," + UserRoles.FrontDesk;
 
     private string StaffHome => HttpContext?.User.IsInRole(UserRoles.Admin) == true ? "/admin" : "/frontdesk";
+
+    protected override void OnInitialized()
+    {
+        if (HttpContext?.User is { Identity.IsAuthenticated: true } u
+            && !AuthClaims.IsProfileComplete(u))
+        {
+            var returnUrl = Uri.EscapeDataString(Nav.Uri);
+            Nav.NavigateTo($"/account/complete-profile?returnUrl={returnUrl}", replace: true);
+        }
+    }
 }

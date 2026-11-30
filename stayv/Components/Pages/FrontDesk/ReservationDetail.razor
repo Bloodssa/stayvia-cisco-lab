@@ -101,7 +101,14 @@ else
                 </div>
                 <div class="summary-row">
                     <span class="subtext">Contact</span>
-                    <span>@r.GuestContact</span>
+                    @if (!string.IsNullOrWhiteSpace(r.GuestContact))
+                    {
+                        <a href="tel:@r.GuestContact">@Stayvia.Core.Helpers.PhoneNumbers.Format(r.GuestContact)</a>
+                    }
+                    else
+                    {
+                        <span>—</span>
+                    }
                 </div>
                 @if (!string.IsNullOrWhiteSpace(r.Notes))
                 {

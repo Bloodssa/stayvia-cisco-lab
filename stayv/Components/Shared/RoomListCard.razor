@@ -28,6 +28,8 @@
             </div>
         </div>
 
+        <RoomDescriptionView Text="@Description" Compact="true" />
+
         <div class="compact-room-foot">
             <span class="subtext">@Facts</span>
             <a class="btn-outline btn-sm" href="@Href">View</a>
@@ -43,5 +45,6 @@
     [Parameter, EditorRequired] public decimal CurrentPrice { get; set; }
     [Parameter] public decimal? OriginalPrice { get; set; }
     [Parameter] public string? ImageUrl { get; set; }
+    [Parameter] public string? Description { get; set; }
 }
 

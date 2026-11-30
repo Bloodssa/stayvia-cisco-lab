@@ -36,7 +36,8 @@ namespace db1.Entities.Dto
         byte MaxOccupancy,
         string? PrimaryImagePath,
         int ImageCount = 0,
-        int ReservationCount = 0);
+        int ReservationCount = 0,
+        string? RoomTypeDescription = null);
 
     public record RoomDetails(
         Room Room,

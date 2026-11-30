@@ -1,0 +1,44 @@
+@using db1.Helpers
+
+@{
+    var parsed = RoomDescriptionFormatter.Parse(Text);
+}
+
+@if (parsed.Intro is not null || parsed.Points.Count > 0)
+{
+    if (Compact)
+    {
+        if (!string.IsNullOrWhiteSpace(parsed.Intro))
+        {
+            <p class="room-desc-compact">@parsed.Intro</p>
+        }
+    }
+    else
+    {
+        <section class="room-detail-section">
+            <h2>About this room</h2>
+            @if (!string.IsNullOrWhiteSpace(parsed.Intro))
+            {
+                <p class="room-desc-intro">@parsed.Intro</p>
+            }
+            @if (parsed.Points.Count > 0)
+            {
+                <ul class="room-desc-list">
+                    @foreach (var pt in parsed.Points)
+                    {
+                        <li>
+                            <Icon Name="check" Size="16" />
+                            <span>@pt</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public bool Compact { get; set; }
+}
+

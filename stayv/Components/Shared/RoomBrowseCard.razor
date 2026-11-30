@@ -44,9 +44,8 @@
                 <span>Up to @MaxOccupancy guest(s)</span>
                 <span>·</span>
                 <span>@HotelInfo.BedSummary(TypeName)</span>
-                <span>·</span>
-                <span>Wi-Fi, A/C, hot shower</span>
             </div>
+            <RoomDescriptionView Text="@Description" Compact="true" />
         </div>
 
         <div class="room-list-foot">
@@ -80,5 +79,6 @@
     [Parameter] public string Status { get; set; } = "Available";
     [Parameter] public string? PrimaryImageUrl { get; set; }
     [Parameter] public int PhotoCount { get; set; }
+    [Parameter] public string? Description { get; set; }
 }
 

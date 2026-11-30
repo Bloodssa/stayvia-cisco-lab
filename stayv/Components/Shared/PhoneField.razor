@@ -1,0 +1,93 @@
+@using System.Linq.Expressions
+@using Stayvia.Core.Helpers
+
+<div class="field @Class">
+    <label for="@Id">@Label</label>
+    <div class="input-group">
+        <select id="@($"{Id}-cc")"
+                name="@EffectiveCountryName"
+                aria-label="Country code">
+            @foreach (var (cc, label) in PhoneNumbers.CountryCodes)
+            {
+                <option value="@cc" selected="@(_countryCode == cc)">@label</option>
+            }
+        </select>
+        <input id="@Id"
+               name="@EffectiveNationalName"
+               type="tel"
+               inputmode="tel"
+               autocomplete="tel-national"
+               placeholder="917 123 4567"
+               maxlength="15"
+               required="@Required"
+               value="@_national" />
+    </div>
+    <span class="field-hint">We'll only use this to contact you about your stay.</span>
+    @if (ValueExpression is not null)
+    {
+        <ValidationMessage For="@ValueExpression" class="field-error" />
+    }
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = "contact-number";
+    [Parameter] public string Label { get; set; } = "Contact number";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public bool Required { get; set; } = true;
+
+    [Parameter] public string? CountryCode { get; set; }
+    [Parameter] public EventCallback<string?> CountryCodeChanged { get; set; }
+    [Parameter] public Expression<Func<string?>>? CountryCodeExpression { get; set; }
+    [Parameter] public string? CountryCodeName { get; set; }
+
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+    [Parameter] public string? NationalName { get; set; }
+
+    private string _countryCode = "+63";
+    private string _national = "";
+
+    private string EffectiveCountryName => !string.IsNullOrWhiteSpace(CountryCodeName)
+        ? CountryCodeName!
+        : FieldNameFrom(CountryCodeExpression) ?? "CountryCode";
+
+    private string EffectiveNationalName => !string.IsNullOrWhiteSpace(NationalName)
+        ? NationalName!
+        : FieldNameFrom(ValueExpression) ?? "ContactNumber";
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrWhiteSpace(Value) && PhoneNumbers.TrySplit(Value, out var splitCc, out var splitNat))
+        {
+            _countryCode = splitCc;
+            _national = splitNat;
+        }
+        else
+        {
+            _countryCode = string.IsNullOrWhiteSpace(CountryCode) ? "+63" : CountryCode!;
+            _national = Value ?? "";
+        }
+    }
+
+    private static string? FieldNameFrom(Expression<Func<string?>>? expr)
+    {
+        if (expr?.Body is MemberExpression m)
+        {
+            var parts = new Stack<string>();
+            Expression? cur = m;
+            while (cur is MemberExpression me)
+            {
+                parts.Push(me.Member.Name);
+                cur = me.Expression;
+            }
+            // Drop the leading component/model root when nested (e.g. Form.ContactNumber -> Form.ContactNumber)
+            if (parts.Count >= 2)
+                return string.Join(".", parts);
+            if (parts.Count == 1)
+                return parts.Pop();
+        }
+        return null;
+    }
+}
+

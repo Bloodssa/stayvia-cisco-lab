@@ -7,14 +7,16 @@ namespace db1.Entities.Dto
         decimal BaseWeekEndRate,
         int MaxOccupancy,
         int RoomCount,
-        int SeasonalRateCount
+        int SeasonalRateCount,
+        string? RoomTypeDescription = null
     );
 
     public record SaveRoomTypeRequest(
         string Name,
         decimal BaseWeekDayRate,
         decimal BaseWeekEndRate,
-        int MaxOccupancy
+        int MaxOccupancy,
+        string? Description = null
     );
 
     public record CreateRoomTypeRequest(

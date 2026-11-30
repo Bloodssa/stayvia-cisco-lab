@@ -10,6 +10,7 @@ public static class FlashMessages
 
     public static void Set(HttpContext ctx, string type, string message)
     {
+        ctx.Items[CookieName] = new FlashPayload(type, message);
         if (ctx.Response.HasStarted) return;
 
         var json = JsonSerializer.Serialize(new FlashPayload(type, message));
@@ -28,6 +29,17 @@ public static class FlashMessages
         type = "";
         message = "";
         if (ctx is null) return false;
+
+        if (ctx.Items.TryGetValue(CookieName, out var itemObj) && itemObj is FlashPayload itemPayload)
+        {
+            ctx.Items.Remove(CookieName);
+            if (!ctx.Response.HasStarted)
+                ctx.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/" });
+
+            type = string.Equals(itemPayload.Type, "error", StringComparison.OrdinalIgnoreCase) ? "error" : "success";
+            message = itemPayload.Message;
+            return !string.IsNullOrWhiteSpace(message);
+        }
 
         if (!ctx.Request.Cookies.TryGetValue(CookieName, out var raw) || string.IsNullOrWhiteSpace(raw))
             return false;

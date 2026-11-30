@@ -17,7 +17,7 @@
 
 @if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert" role="alert">@_loadError</div>
+    <Toast Type="error" Title="Couldn't load bookings" Message="@_loadError" />
 }
 else if (_data is not null)
 {

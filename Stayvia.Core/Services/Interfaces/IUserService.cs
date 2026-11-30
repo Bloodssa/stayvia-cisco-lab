@@ -9,6 +9,7 @@ namespace db1.Services.Interfaces
         Task<ServiceResult<UserListItem>> GetByIdAsync(long id);
         Task<ServiceResult<long>> CreateStaffAsync(SaveUserRequest request);
         Task<ServiceResult<bool>> UpdateAsync(long id, SaveUserRequest request);
+        Task<ServiceResult<bool>> AdminRemoveGoogleLinkAsync(long targetUserId);
     }
 }
 

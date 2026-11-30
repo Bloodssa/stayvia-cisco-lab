@@ -10,5 +10,6 @@ namespace db1.Entities
         public decimal BaseWeekDayRate { get; set; }
         public decimal BaseWeekEndRate { get; set; }
         public int MaxOccupancy { get; set; }
+        public string? Description { get; set; }
     }
 }

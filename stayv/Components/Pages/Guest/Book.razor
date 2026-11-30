@@ -14,9 +14,17 @@
 @inject TimeProvider Clock
 @inject NavigationManager Nav
 
-<PageTitle>Request reservation · @HotelInfo.Name</PageTitle>
+<PageTitle>Review your request · @HotelInfo.Name</PageTitle>
 
-<PageHeader Title="Request reservation" Subtitle="Review your stay details and submit a request. Our front desk will confirm it soon.">
+<div class="booking-steps" aria-label="Booking progress">
+    <span class="booking-step">1 Choose dates</span>
+    <span aria-hidden="true">·</span>
+    <span class="booking-step is-active">2 Review</span>
+    <span aria-hidden="true">·</span>
+    <span class="booking-step">3 Front desk confirms</span>
+</div>
+
+<PageHeader Title="Review your request" Subtitle="Review your stay details and submit a request. Our front desk will confirm it soon.">
     <Actions>
         <a class="btn-outline" href="@BackToRoomUrl">Back to room</a>
     </Actions>
@@ -24,7 +32,7 @@
 
 @if (!string.IsNullOrEmpty(_formError))
 {
-    <div class="alert" role="alert" style="margin-bottom: 16px;">@_formError</div>
+    <Toast Type="error" Title="Couldn't book" Message="@_formError" />
 }
 
 <EditForm Model="Form" FormName="guest-book" method="post" OnValidSubmit="HandleSubmit">
@@ -160,7 +168,12 @@
             <h2>Summary</h2>
             @if (_quoteResult is not null)
             {
-                <p class="subtext">@_quoteResult.Quote.Nights.Count night(s) · Room @_quoteResult.Room.RoomNumber (@_quoteResult.RoomType.Name)</p>
+                <p class="subtext">
+                    @Format.DateWithDay(ParsedCheckIn) – @Format.DateWithDay(ParsedCheckOut) · @_quoteResult.Quote.Nights.Count night(s) · @Form.NumGuests @(Form.NumGuests == 1 ? "guest" : "guests")
+                </p>
+                <p class="subtext" style="margin-top: 4px;">
+                    Room @_quoteResult.Room.RoomNumber (@_quoteResult.RoomType.Name)
+                </p>
                 <div class="summary-rows">
                     <div class="summary-row muted">
                         <span>Room charges</span>
@@ -178,8 +191,8 @@
             }
 
             <div class="stack-md" style="margin-top: 20px;">
-                <button type="submit" class="btn-lime" style="width: 100%;">Submit request</button>
-                <a href="/rooms" class="btn-outline" style="width: 100%;">Cancel</a>
+                <button type="submit" class="btn-lime" style="width: 100%;">Send booking request</button>
+                <a href="@BackToRoomUrl" class="btn-outline" style="width: 100%;">Back to room</a>
             </div>
         </aside>
     </div>
@@ -214,9 +227,32 @@
 
     protected override async Task OnInitializedAsync()
     {
+        var checkInTask = StaySvc.GetActiveCheckInAsync();
         var roomsTask = RoomSvc.GetAllAsync();
         var servicesTask = ServiceSvc.GetAllAsync();
-        await Task.WhenAll(roomsTask, servicesTask);
+        await Task.WhenAll(checkInTask, roomsTask, servicesTask);
+
+        if (!IsPost && checkInTask.Result.Success && checkInTask.Result.Value is { } active)
+        {
+            var blockedMsg = $"You're currently checked in to Room {active.RoomNumber} until {active.CheckOutDate.ToString("MMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-PH"))}. You can book another stay after you check out, or ask the front desk to extend your stay.";
+            if (HttpContext is not null)
+                FlashMessages.Set(HttpContext, "error", blockedMsg);
+
+            long targetRoomId = RoomId ?? RoomIdQuery ?? 0;
+            if (targetRoomId > 0)
+            {
+                var qs = new List<string> { "modal=booking-blocked" };
+                if (!string.IsNullOrWhiteSpace(CheckInQuery)) qs.Add($"checkIn={Uri.EscapeDataString(CheckInQuery)}");
+                if (!string.IsNullOrWhiteSpace(CheckOutQuery)) qs.Add($"checkOut={Uri.EscapeDataString(CheckOutQuery)}");
+                if (GuestsQuery.HasValue) qs.Add($"guests={GuestsQuery.Value}");
+                Nav.NavigateTo($"/my/rooms/{targetRoomId}?{string.Join("&", qs)}", replace: true);
+            }
+            else
+            {
+                Nav.NavigateTo("/my/rooms", replace: true);
+            }
+            return;
+        }
 
         if (roomsTask.Result.Success && roomsTask.Result.Value is not null)
             _rooms = roomsTask.Result.Value;
@@ -290,6 +326,8 @@
         if (!result.Success)
         {
             _formError = result.Error;
+            if (HttpContext is not null)
+                FlashMessages.Set(HttpContext, "error", result.Error ?? "Unable to submit your reservation request.");
             await LoadQuoteAndOverlapAsync();
             return;
         }
@@ -297,7 +335,7 @@
         if (HttpContext is not null)
             FlashMessages.Set(HttpContext, "success", "Request sent. We'll confirm it soon.");
 
-        Nav.NavigateTo($"/my/bookings/{result.Value}");
+        Nav.NavigateTo($"/my/bookings/{result.Value}?created=1");
     }
 
     public sealed class BookFormModel

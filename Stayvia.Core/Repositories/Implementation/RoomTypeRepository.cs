@@ -14,7 +14,7 @@ namespace db1.Repositories.Implementation
         public RoomTypeRepository(ISqlConnectionFactory factory)
             => _factory = factory;
 
-        private const string SelectCols = "room_type_id, [name], base_week_day_rate, base_week_end_rate, max_occupancy";
+        private const string SelectCols = "room_type_id, [name], base_week_day_rate, base_week_end_rate, max_occupancy, [description]";
 
         public async Task<IReadOnlyList<RoomType>> GetAllAsync()
         {
@@ -43,7 +43,8 @@ namespace db1.Repositories.Implementation
                     rt.base_week_end_rate,
                     rt.max_occupancy,
                     (SELECT COUNT(*) FROM rooms r WHERE r.room_type_id = rt.room_type_id) AS room_count,
-                    (SELECT COUNT(*) FROM seasonal_rates s WHERE s.room_type_id = rt.room_type_id) AS seasonal_rate_count
+                    (SELECT COUNT(*) FROM seasonal_rates s WHERE s.room_type_id = rt.room_type_id) AS seasonal_rate_count,
+                    rt.[description]
                 FROM room_types rt
                 ORDER BY rt.[name] ASC;";
 
@@ -61,7 +62,8 @@ namespace db1.Repositories.Implementation
                     BaseWeekEndRate: reader.GetDecimal(3),
                     MaxOccupancy: reader.GetByte(4),
                     RoomCount: reader.GetInt32(5),
-                    SeasonalRateCount: reader.GetInt32(6)));
+                    SeasonalRateCount: reader.GetInt32(6),
+                    RoomTypeDescription: reader.IsDBNull(7) ? null : reader.GetString(7)));
             }
 
             return list;
@@ -122,9 +124,9 @@ namespace db1.Repositories.Implementation
         public async Task<long> CreateAsync(RoomType roomType)
         {
             const string sql = @"
-                INSERT INTO room_types ([name], base_week_day_rate, base_week_end_rate, max_occupancy)
+                INSERT INTO room_types ([name], base_week_day_rate, base_week_end_rate, max_occupancy, [description])
                 OUTPUT INSERTED.room_type_id
-                VALUES (@name, @baseWeekDayRate, @baseWeekEndRate, @maxOccupancy);";
+                VALUES (@name, @baseWeekDayRate, @baseWeekEndRate, @maxOccupancy, @description);";
 
             await using var conn = await _factory.CreateAndOpenAsync();
             await using var cmd = new SqlCommand(sql, conn);
@@ -142,6 +144,8 @@ namespace db1.Repositories.Implementation
             pWeekend.Value = roomType.BaseWeekEndRate;
 
             cmd.Parameters.Add("@maxOccupancy", SqlDbType.TinyInt).Value = Convert.ToByte(roomType.MaxOccupancy);
+            cmd.Parameters.Add("@description", SqlDbType.NVarChar, 1000).Value =
+                string.IsNullOrWhiteSpace(roomType.Description) ? DBNull.Value : roomType.Description;
 
             return Convert.ToInt64(await cmd.ExecuteScalarAsync());
         }
@@ -153,7 +157,8 @@ namespace db1.Repositories.Implementation
                 SET [name] = @name,
                     base_week_day_rate = @baseWeekDayRate,
                     base_week_end_rate = @baseWeekEndRate,
-                    max_occupancy = @maxOccupancy
+                    max_occupancy = @maxOccupancy,
+                    [description] = @description
                 WHERE room_type_id = @id;";
 
             await using var conn = await _factory.CreateAndOpenAsync();
@@ -173,6 +178,8 @@ namespace db1.Repositories.Implementation
             pWeekend.Value = roomType.BaseWeekEndRate;
 
             cmd.Parameters.Add("@maxOccupancy", SqlDbType.TinyInt).Value = Convert.ToByte(roomType.MaxOccupancy);
+            cmd.Parameters.Add("@description", SqlDbType.NVarChar, 1000).Value =
+                string.IsNullOrWhiteSpace(roomType.Description) ? DBNull.Value : roomType.Description;
 
             int affected = await cmd.ExecuteNonQueryAsync();
             return affected > 0;
@@ -196,7 +203,8 @@ namespace db1.Repositories.Implementation
             Name = r.GetString(1),
             BaseWeekDayRate = r.GetDecimal(2),
             BaseWeekEndRate = r.GetDecimal(3),
-            MaxOccupancy = r.GetByte(4)
+            MaxOccupancy = r.GetByte(4),
+            Description = r.IsDBNull(5) ? null : r.GetString(5)
         };
     }
 }

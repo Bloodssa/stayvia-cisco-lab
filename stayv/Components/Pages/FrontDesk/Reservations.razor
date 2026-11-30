@@ -45,7 +45,7 @@
 
 @if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert" role="alert">@_loadError</div>
+    <Toast Type="error" Title="Couldn't load reservations" Message="@_loadError" />
 }
 else if (_paged.Items.Count == 0)
 {
@@ -80,7 +80,7 @@ else
                         <td><strong>#@r.ReservationId</strong></td>
                         <td>
                             <strong>@r.GuestName</strong>
-                            <span class="table-sub">@r.GuestContact</span>
+                            <span class="table-sub">@Stayvia.Core.Helpers.PhoneNumbers.Format(r.GuestContact)</span>
                         </td>
                         <td>
                             <strong>Room @r.RoomNumber</strong>

@@ -20,5 +20,10 @@ namespace db1.Repositories.Interfaces
         Task<bool> UpdateAsync(User user);
         Task<bool> UpdateProfileAsync(long userId, string fullName, string email, string contactNumber, string address);
         Task<bool> UpdatePasswordAsync(long userId, string hashedPassword);
+        Task<bool> SetPasswordAsync(long userId, string hashedPassword);
+        Task SetGoogleIdAsync(long userId, string googleId);
+        Task ClearGoogleIdAsync(long userId);
+        Task<bool> CompleteProfileAsync(long userId, string fullName, string contactNumber, string address);
+        Task<bool> RemoveGoogleLinkAsync(long userId);
     }
 }

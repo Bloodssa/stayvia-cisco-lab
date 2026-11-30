@@ -44,7 +44,7 @@
 
 @if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert" role="alert">@_loadError</div>
+    <Toast Type="error" Title="Couldn't load arrivals" Message="@_loadError" />
 }
 else
 {
@@ -140,7 +140,10 @@ else
                         </div>
                         <div class="arrival-meta">
                             <span>@r.Nights @(r.Nights == 1 ? "night" : "nights") · @r.NumGuests @(r.NumGuests == 1 ? "guest" : "guests")</span>
-                            <span>@r.GuestContact</span>
+                            @if (!string.IsNullOrWhiteSpace(r.GuestContact))
+                            {
+                                <a href="tel:@r.GuestContact">@Stayvia.Core.Helpers.PhoneNumbers.Format(r.GuestContact)</a>
+                            }
                             @if (r.Balance > 0m)
                             {
                                 <span class="arrival-balance-due">Balance due: @Format.Money(r.Balance)</span>

@@ -6,6 +6,7 @@ using db1.Helpers;
 using db1.Repositories.Interfaces;
 using db1.Services.Interfaces;
 using Microsoft.Data.SqlClient;
+using Stayvia.Core.Helpers;
 using Stayvia.Core.Security;
 
 namespace db1.Services.Implementation
@@ -90,8 +91,10 @@ namespace db1.Services.Implementation
             string fullName = request.FullName?.Trim() ?? string.Empty;
             string username = request.Username?.Trim() ?? string.Empty;
             string email = request.Email?.Trim() ?? string.Empty;
-            string contact = request.ContactNumber?.Trim() ?? string.Empty;
-            string address = request.Address?.Trim() ?? string.Empty;
+            string contactRaw = request.ContactNumber?.Trim() ?? string.Empty;
+            string contact = string.IsNullOrWhiteSpace(contactRaw) ? string.Empty : PhoneNumbers.Normalize("+63", contactRaw);
+            string addressRaw = request.Address?.Trim() ?? string.Empty;
+            string address = string.IsNullOrWhiteSpace(addressRaw) ? string.Empty : AddressHelper.Normalize(addressRaw);
             string role = request.Role?.Trim() ?? string.Empty;
             string password = request.Password ?? string.Empty;
 
@@ -148,8 +151,10 @@ namespace db1.Services.Implementation
             string fullName = request.FullName?.Trim() ?? string.Empty;
             string username = request.Username?.Trim() ?? string.Empty;
             string email = request.Email?.Trim() ?? string.Empty;
-            string contact = request.ContactNumber?.Trim() ?? string.Empty;
-            string address = request.Address?.Trim() ?? string.Empty;
+            string contactRaw = request.ContactNumber?.Trim() ?? string.Empty;
+            string contact = string.IsNullOrWhiteSpace(contactRaw) ? string.Empty : PhoneNumbers.Normalize("+63", contactRaw);
+            string addressRaw = request.Address?.Trim() ?? string.Empty;
+            string address = string.IsNullOrWhiteSpace(addressRaw) ? string.Empty : AddressHelper.Normalize(addressRaw);
             string role = request.Role?.Trim() ?? string.Empty;
 
             string? validationError = ValidateCommon(fullName, username, email, role, contact, address);
@@ -193,6 +198,29 @@ namespace db1.Services.Implementation
             }
         }
 
+        public async Task<ServiceResult<bool>> AdminRemoveGoogleLinkAsync(long targetUserId)
+        {
+            if (_currentUser.User?.Role != UserRoles.Admin)
+                return ServiceResult<bool>.Fail("Only administrators can manage users.");
+
+            try
+            {
+                var user = await _userRepo.GetByIdAsync(targetUserId);
+                if (user is null)
+                    return ServiceResult<bool>.Fail("User not found.");
+
+                if (!user.HasPassword)
+                    return ServiceResult<bool>.Fail("This user has no password yet. They must set a password before you can remove their Google link.");
+
+                await _userRepo.ClearGoogleIdAsync(targetUserId);
+                return ServiceResult<bool>.Ok(true);
+            }
+            catch
+            {
+                return ServiceResult<bool>.Fail("Unable to remove Google link right now.");
+            }
+        }
+
         private static string? ValidateCommon(string fullName, string username, string email, string role, string contact, string address)
         {
             if (string.IsNullOrWhiteSpace(fullName) || fullName.Length < 2 || fullName.Length > 100)
@@ -207,11 +235,11 @@ namespace db1.Services.Implementation
             if (!AllRoles.Contains(role))
                 return "Please choose a valid user role.";
 
-            if (contact.Length > 25)
-                return "Contact number must be 25 characters or fewer.";
+            if (!string.IsNullOrEmpty(contact) && !PhoneNumbers.IsValid(contact))
+                return "Enter a valid phone number, e.g. 0917 123 4567.";
 
-            if (address.Length > 255)
-                return "Address must be 255 characters or fewer.";
+            if (!string.IsNullOrEmpty(address) && !AddressHelper.IsValid(address))
+                return "Enter your full address (house no., street, barangay, city, province).";
 
             return null;
         }

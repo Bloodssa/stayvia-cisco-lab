@@ -14,7 +14,7 @@
 
 @if (!string.IsNullOrEmpty(_loadError))
 {
-    <div class="alert" role="alert">@_loadError</div>
+    <Toast Type="error" Title="Couldn't load services" Message="@_loadError" />
 }
 else if (_eligibleStays.Count == 0)
 {
@@ -44,7 +44,7 @@ else
 
     @if (!string.IsNullOrEmpty(_formError))
     {
-        <div class="alert" role="alert" style="margin-bottom: 16px;">@_formError</div>
+        <Toast Type="error" Title="Couldn't request service" Message="@_formError" />
     }
 
     <div class="split-layout">

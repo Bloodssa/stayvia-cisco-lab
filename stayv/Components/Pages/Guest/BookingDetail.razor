@@ -40,6 +40,22 @@ else
         </Actions>
     </PageHeader>
 
+    @if (Created == 1)
+    {
+        <section class="booking-success-panel" role="status">
+            <div class="booking-steps" aria-label="Booking progress" style="margin-bottom: 8px;">
+                <span class="booking-step">1 Choose dates</span>
+                <span aria-hidden="true">·</span>
+                <span class="booking-step">2 Review</span>
+                <span aria-hidden="true">·</span>
+                <span class="booking-step is-active">3 Front desk confirms</span>
+            </div>
+            <p style="margin: 0; font-weight: var(--weight-medium);">
+                Request sent — Reservation #@r.ReservationId. The front desk will confirm it soon. You'll see the status change here.
+            </p>
+        </section>
+    }
+
     @* Status timeline *@
     <div class="stay-timeline" aria-label="Reservation progress">
         @if (r.Status == ReservationStatuses.Cancelled)
@@ -89,8 +105,7 @@ else
 
     @* Room photos *@
     <RoomGallery Images="@_details.Photos"
-                 RoomName="@($"{r.RoomTypeName} · Room {r.RoomNumber}")"
-                 BaseUrl="@($"/my/bookings/{Id}")" />
+                 RoomName="@($"{r.RoomTypeName} · Room {r.RoomNumber}")" />
 
     <div class="stack-lg">
         <section class="panel">
@@ -311,6 +326,7 @@ else
 
     [Parameter] public long Id { get; set; }
     [SupplyParameterFromQuery(Name = "modal")] public string? Modal { get; set; }
+    [SupplyParameterFromQuery(Name = "created")] public int? Created { get; set; }
 
     [SupplyParameterFromForm(FormName = "guest-cancel-form")] public string? CancelReason { get; set; }
 

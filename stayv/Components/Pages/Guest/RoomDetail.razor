@@ -3,6 +3,7 @@
 @using db1.Helpers
 @using db1.Services.Interfaces
 @inject IGuestPortalService PortalSvc
+@inject IStayService StaySvc
 @inject TimeProvider Clock
 
 <PageTitle>@(_detail is null ? "Room" : $"{_detail.RoomType.Name} · Room {_detail.Room.RoomNumber}") · @HotelInfo.Name</PageTitle>
@@ -20,15 +21,22 @@ else
     var rm = _detail.Room;
     var rt = _detail.RoomType;
 
-    <div style="margin-bottom: 14px;">
-        <a class="btn-outline btn-sm" href="/my/rooms">Back to rooms</a>
-    </div>
+    @if (_activeCheckIn is not null)
+    {
+        <div class="booking-checkin-banner" role="status">
+            <span>
+                You're checked in to <strong>Room @_activeCheckIn.RoomNumber</strong> until <strong>@_activeCheckIn.CheckOutDate.ToString("MMM d")</strong>.
+                New bookings are available after check-out.
+            </span>
+            <a class="btn-outline btn-sm" href="/my/bookings/@_activeCheckIn.ReservationId">View your stay</a>
+        </div>
+    }
 
     <div class="room-detail-layout">
         <div class="room-detail-main">
             <RoomGallery Images="@_detail.Images"
                          RoomName="@($"{rt.Name} · Room {rm.RoomNumber}")"
-                         BaseUrl="@($"/my/rooms/{RoomId}")" />
+                         BackHref="@BackToRoomsUrl" />
 
             <div style="margin-bottom: 16px;">
                 <h1 style="font-size: 28px;">@rt.Name</h1>
@@ -37,15 +45,7 @@ else
                 </p>
             </div>
 
-            <section class="room-detail-section">
-                <h2>What's included</h2>
-                <div style="display: flex; flex-wrap: wrap; gap: 8px;">
-                    @foreach (var amenity in HotelInfo.RoomAmenities(rt.Name))
-                    {
-                        <AmenityChip Text="@amenity" />
-                    }
-                </div>
-            </section>
+            <RoomDescriptionView Text="@rt.Description" />
 
             <section class="room-detail-section">
                 <h2>Rates</h2>
@@ -101,6 +101,7 @@ else
 
         <BookingCard FormAction="@($"/my/rooms/{RoomId}")"
                      BookHref="@BookUrl"
+                     BlockedHref="@(_activeCheckIn is not null ? BlockedModalUrl : null)"
                      CheckIn="@CheckInParam"
                      CheckOut="@CheckOutParam"
                      Guests="@GuestCount"
@@ -110,6 +111,27 @@ else
                      QuoteResult="@_detail.QuoteResult"
                      OwnStayOverlap="@_detail.OwnStayOverlap" />
     </div>
+
+    @if (_activeCheckIn is not null && string.Equals(ModalParam, "booking-blocked", StringComparison.OrdinalIgnoreCase))
+    {
+        <Modal Title="You can't book right now"
+               CloseHref="@CloseModalUrl"
+               Size="sm">
+            <ChildContent>
+                <div class="modal-danger-icon" aria-hidden="true">
+                    <Icon Name="info" Size="22" />
+                </div>
+                <p>
+                    You're currently checked in to Room @_activeCheckIn.RoomNumber until @_activeCheckIn.CheckOutDate.ToString("MMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-PH")).
+                    You can book another stay after you check out, or ask the front desk to extend your stay.
+                </p>
+            </ChildContent>
+            <Footer>
+                <a class="btn-outline" href="@CloseModalUrl">Close</a>
+                <a class="btn-lime" href="/my/bookings/@_activeCheckIn.ReservationId">View my stay</a>
+            </Footer>
+        </Modal>
+    }
 }
 
 @code {
@@ -118,8 +140,10 @@ else
     [SupplyParameterFromQuery(Name = "checkIn")] public string? CheckInParam { get; set; }
     [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutParam { get; set; }
     [SupplyParameterFromQuery(Name = "guests")] public int? Guests { get; set; }
+    [SupplyParameterFromQuery(Name = "modal")] public string? ModalParam { get; set; }
 
     private GuestRoomDetailDto? _detail;
+    private ActiveCheckInDto? _activeCheckIn;
     private string? _loadError;
 
     private DateOnly Today => HotelTime.Today(Clock);
@@ -132,14 +156,37 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        var res = await PortalSvc.GetRoomForGuestAsync(RoomId, ParsedCheckIn, ParsedCheckOut, Guests);
-        if (!res.Success)
+        var detailTask = PortalSvc.GetRoomForGuestAsync(RoomId, ParsedCheckIn, ParsedCheckOut, Guests);
+        var checkInTask = StaySvc.GetActiveCheckInAsync();
+        await Task.WhenAll(detailTask, checkInTask);
+
+        if (checkInTask.Result.Success)
+            _activeCheckIn = checkInTask.Result.Value;
+
+        if (!detailTask.Result.Success)
         {
-            _loadError = res.Error;
+            _loadError = detailTask.Result.Error;
             return;
         }
-        _detail = res.Value;
+        _detail = detailTask.Result.Value;
     }
+
+    private string BuildQueryString(string? modal = null)
+    {
+        var qs = new List<string>();
+        if (HasValidDates)
+        {
+            qs.Add($"checkIn={Format.DateIso(ParsedCheckIn!.Value)}");
+            qs.Add($"checkOut={Format.DateIso(ParsedCheckOut!.Value)}");
+        }
+        if (Guests.HasValue) qs.Add($"guests={GuestCount}");
+        if (!string.IsNullOrWhiteSpace(modal)) qs.Add($"modal={Uri.EscapeDataString(modal)}");
+        return qs.Count == 0 ? "" : $"?{string.Join("&", qs)}";
+    }
+
+    private string BackToRoomsUrl => $"/my/rooms{BuildQueryString()}";
+    private string BlockedModalUrl => $"/my/rooms/{RoomId}{BuildQueryString("booking-blocked")}";
+    private string CloseModalUrl => $"/my/rooms/{RoomId}{BuildQueryString()}";
 
     private string BookUrl
     {
