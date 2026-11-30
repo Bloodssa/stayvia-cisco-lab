@@ -10,11 +10,6 @@ using System.Text;
 
 namespace stayv.Services;
 
-/// <summary>
-/// Generates PDF and CSV byte arrays for every admin report.
-/// Lives in stayv (not Core) so it may reference ASP.NET helpers freely.
-/// CSV is hand-written (no extra library needed).
-/// </summary>
 public sealed class ReportExportService(
     IStayService staySvc,
     IRoomService roomSvc,
