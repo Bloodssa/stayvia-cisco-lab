@@ -115,32 +115,31 @@ namespace db1.Services.Implementation
 
             try
             {
-                // 1) Already linked to this Google ID → sign in regardless of role
+                // already linked to this Google ID → sign in regardless of role
                 var user = await _userRepository.GetByGoogleIdAsync(request.GoogleId);
                 if (user is not null)
                     return ServiceResult<User>.Ok(user);
 
-                // 2) Same email already registered
+                // 2) same email already registered
                 user = await _userRepository.GetByEmailAsync(email);
                 if (user is not null)
                 {
-                    // 2a) Staff accounts: refuse auto-link (security)
+                    // staff accounts: refuse auto-link (security)
                     if (user.Role != UserRoles.Guest)
                         return ServiceResult<User>.Fail("STAFF_EMAIL");
 
-                    // 2b) Guest: auto-link
+                    // guest: auto-link
                     await _userRepository.LinkGoogleAsync(user.UserId, request.GoogleId);
                     user.GoogleId = request.GoogleId;
                     return ServiceResult<User>.Ok(user);
                 }
 
-                // 3) New guest account via Google — has_password = 0
+                // new guest account via Google — has_password = 0
                 var rawName = string.IsNullOrWhiteSpace(request.FullName) ? email : request.FullName.Trim();
                 var (firstName, lastName) = AddressHelper.SplitFullName(rawName);
                 if (firstName.Length > 50) firstName = firstName[..50];
                 if (lastName.Length > 50) lastName = lastName[..50];
 
-                // Sentinel password — Verify() will return false for anything not v1 format
                 const string sentinel = "!nopwd!";
                 var newUser = new User
                 {
@@ -149,7 +148,7 @@ namespace db1.Services.Implementation
                     LastName = lastName,
                     Username = await GenerateUsernameAsync(email),
                     Email = email,
-                    Password = sentinel + Guid.NewGuid().ToString("N"),  // not v1 format → Verify = false
+                    Password = sentinel + Guid.NewGuid().ToString("N"), 
                     Role = UserRoles.Guest,
                     ContactNumber = "",
                     Address = null,

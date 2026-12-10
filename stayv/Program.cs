@@ -311,3 +311,5 @@ app.MapGet("/admin/reports/guest-history/download", async (
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 app.Run();
+
+public partial class Program { }
